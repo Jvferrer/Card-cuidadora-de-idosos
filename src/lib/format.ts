@@ -149,6 +149,58 @@ export function isPendenciaAnterior(isoDate: string | null, competencia: string)
   return Boolean(isoDate && isoDate.slice(0, 7) < competencia);
 }
 
+export function nextCompetencia(competencia: string): string {
+  const match = /^(\d{4})-(\d{2})$/.exec(competencia);
+  if (!match) return competencia;
+  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]), 1));
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+
+export function moveDueToCompetencia(isoDate: string | null, competencia: string): string | null {
+  if (!isoDate || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return isoDate;
+  const day = Number(isoDate.slice(8, 10));
+  const [year, month] = competencia.split("-").map(Number);
+  const last = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  return `${competencia}-${String(Math.min(day, last)).padStart(2, "0")}`;
+}
+
+export function planNextMonth(
+  items: Lancamento[],
+  from: string,
+  to: string,
+): { keep: Lancamento[]; create: LancamentoInputPlan[] } {
+  const keep = items
+    .filter((item) => item.status !== "pago")
+    .map((item) => ({
+      ...item,
+      status:
+        item.vencimento && item.vencimento.slice(0, 7) <= from ? ("atrasado" as const) : item.status,
+    }));
+  const seen = new Set<string>();
+  const create: LancamentoInputPlan[] = [];
+  for (const item of items.filter((row) => row.grupo === "mensalidade")) {
+    const key = item.nome.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    create.push({
+      nome: item.nome,
+      valorCentavos: item.valorCentavos,
+      grupo: "mensalidade",
+      vencimento: moveDueToCompetencia(item.vencimento, to) ?? `${to}-10`,
+      loteTitulo: item.loteTitulo,
+    });
+  }
+  return { keep, create };
+}
+
+export type LancamentoInputPlan = {
+  nome: string;
+  valorCentavos: number;
+  grupo: Grupo;
+  vencimento: string | null;
+  loteTitulo: string;
+};
+
 export function formatWhatsApp(
   competencia: string,
   lancamentos: Lancamento[],

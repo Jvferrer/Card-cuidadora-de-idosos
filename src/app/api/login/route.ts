@@ -8,12 +8,7 @@ import {
   revokeRequestSession,
   unauthorized,
 } from "@/lib/auth";
-import {
-  isLoginBlocked,
-  loginClientKey,
-  registerLoginFailure,
-  registerLoginSuccess,
-} from "@/lib/rate-limit";
+import { isLoginBlocked, registerLoginFailure, registerLoginSuccess } from "@/lib/rate-limit";
 
 export async function GET(request: Request) {
   return Response.json(
@@ -29,8 +24,7 @@ export async function POST(request: Request) {
     return Response.json({ ok: true }, { headers: { "cache-control": "private, no-store" } });
   }
 
-  const key = loginClientKey(request);
-  const blocked = isLoginBlocked(key);
+  const blocked = isLoginBlocked();
   if (blocked.blocked) {
     return Response.json(
       { error: "too_many_attempts", retryAfterSec: blocked.retryAfterSec },
@@ -47,7 +41,7 @@ export async function POST(request: Request) {
   const body = (await request.json().catch(() => null)) as { code?: string } | null;
   const got = String(body?.code ?? "").trim();
   if (!codesEqual(got, expected)) {
-    const fail = registerLoginFailure(key);
+    const fail = registerLoginFailure();
     if (fail.blocked) {
       return Response.json(
         { error: "too_many_attempts", retryAfterSec: fail.retryAfterSec },
@@ -63,7 +57,7 @@ export async function POST(request: Request) {
     return unauthorized();
   }
 
-  registerLoginSuccess(key);
+  registerLoginSuccess();
   return Response.json(
     { ok: true },
     {

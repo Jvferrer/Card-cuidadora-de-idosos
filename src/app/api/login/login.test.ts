@@ -61,16 +61,16 @@ describe("POST /api/login — partição de equivalência", () => {
 });
 
 describe("POST /api/login — valor-limite de tentativas", () => {
-  it("a 5ª falha devolve 429 e a seguinte continua bloqueada", async () => {
-    const headers = {
-      "content-type": "application/json",
-      "x-forwarded-for": "203.0.113.10",
-    };
+  it("a 5ª falha devolve 429 mesmo com IP diferente", async () => {
     for (let i = 1; i <= 4; i += 1) {
       const res = await POST(
         new Request("http://local/api/login", {
           method: "POST",
-          headers,
+          headers: {
+            "content-type": "application/json",
+            "x-forwarded-for": `203.0.113.${i}`,
+            "x-real-ip": `198.51.100.${i}`,
+          },
           body: JSON.stringify({ code: "errado" }),
         }),
       );
@@ -79,7 +79,10 @@ describe("POST /api/login — valor-limite de tentativas", () => {
     const locked = await POST(
       new Request("http://local/api/login", {
         method: "POST",
-        headers,
+        headers: {
+          "content-type": "application/json",
+          "x-real-ip": "192.0.2.1",
+        },
         body: JSON.stringify({ code: "errado" }),
       }),
     );
@@ -87,7 +90,7 @@ describe("POST /api/login — valor-limite de tentativas", () => {
     const still = await POST(
       new Request("http://local/api/login", {
         method: "POST",
-        headers,
+        headers: { "content-type": "application/json", "x-real-ip": "192.0.2.99" },
         body: JSON.stringify({ code: "casa-bivisoni" }),
       }),
     );

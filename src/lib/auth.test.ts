@@ -14,7 +14,6 @@ import {
 import {
   LOGIN_MAX_FAILS,
   isLoginBlocked,
-  loginClientKey,
   registerLoginFailure,
   registerLoginSuccess,
   resetLoginAttempts,
@@ -105,32 +104,19 @@ describe("sessão — transição entrar/sair", () => {
 });
 
 describe("limite de tentativas — valor-limite", () => {
-  it("x-real-ip ganha do forwarded; senão usa o último hop", () => {
-    const real = new Request("http://local/api/login", {
-      headers: { "x-real-ip": "9.9.9.9", "x-forwarded-for": "1.1.1.1, 8.8.8.8" },
-    });
-    assert.equal(loginClientKey(real), "9.9.9.9");
-    const forwarded = new Request("http://local/api/login", {
-      headers: { "x-forwarded-for": "1.1.1.1, 8.8.8.8" },
-    });
-    assert.equal(loginClientKey(forwarded), "8.8.8.8");
-  });
-
-  it("4 falhas ainda deixam tentar; a 5ª bloqueia", () => {
-    const key = "limite";
+  it("4 falhas ainda deixam tentar; a 5ª bloqueia no global", () => {
     for (let i = 1; i < LOGIN_MAX_FAILS; i += 1) {
-      const result = registerLoginFailure(key);
+      const result = registerLoginFailure();
       assert.equal(result.blocked, false, `falha ${i} não deveria bloquear`);
     }
-    const last = registerLoginFailure(key);
+    const last = registerLoginFailure();
     assert.equal(last.blocked, true);
-    assert.equal(isLoginBlocked(key).blocked, true);
+    assert.equal(isLoginBlocked().blocked, true);
   });
 
   it("acerto limpa o contador", () => {
-    const key = "sucesso";
-    registerLoginFailure(key);
-    registerLoginSuccess(key);
-    assert.equal(isLoginBlocked(key).blocked, false);
+    registerLoginFailure();
+    registerLoginSuccess();
+    assert.equal(isLoginBlocked().blocked, false);
   });
 });

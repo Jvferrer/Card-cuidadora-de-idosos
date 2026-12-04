@@ -8,13 +8,14 @@ import {
   type Status,
   computeResumo,
   formatWhatsApp,
+  nextCompetencia,
+  planNextMonth,
 } from "./format";
 
 const LANCAMENTO_SELECT = `id, nome, valor_centavos, status, grupo, vencimento, lote, lote_titulo, lote_valor_centavos, ordem`;
 
 const STATUSES: Status[] = ["pago", "em_aberto", "pendente", "atrasado"];
 const seedData = seed as SeedFile;
-const COMPETENCIA = seedData.competencia;
 
 type SeedLancamento = {
   id: string;
@@ -67,50 +68,54 @@ function mapRow(row: {
   };
 }
 
+export async function getCompetencia(): Promise<string> {
+  const [row] = await sql<{ value: string }>(`select value from settings where key = 'competencia'`);
+  return row?.value || seedData.competencia;
+}
+
 export async function ensureSeeded(): Promise<void> {
   const data = seedData;
   const [current] = await sql<{ value: string }>(
     `select value from settings where key = 'competencia'`,
   );
-  const reset = current?.value !== data.competencia;
-  if (reset) {
-    await sql(`delete from lancamentos`);
-    await sql(`delete from caixinha`);
-    for (const item of data.lancamentos) {
+  if (current?.value) {
+    const caixa = await sql<{ c: string }>("select count(*)::text as c from caixinha");
+    if (Number(caixa[0]?.c ?? 0) === 0) {
       await sql(
-        `insert into lancamentos (
-           id, nome, valor_centavos, status, grupo, vencimento, lote, lote_titulo, lote_valor_centavos, ordem
-         ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-         on conflict (id) do nothing`,
-        [
-          item.id,
-          item.nome,
-          item.valorCentavos,
-          item.status,
-          item.grupo,
-          item.vencimento ?? null,
-          item.lote ?? "",
-          item.loteTitulo ?? "",
-          item.loteValorCentavos ?? null,
-          item.ordem,
-        ],
+        `insert into caixinha (id, saldo_centavos, negativo_centavos) values ('atual', $1, $2)`,
+        [data.caixinha.saldoCentavos, data.caixinha.negativoCentavos],
       );
     }
+    return;
   }
 
-  const caixa = await sql<{ c: string }>("select count(*)::text as c from caixinha");
-  if (Number(caixa[0]?.c ?? 0) === 0) {
+  await sql(`delete from lancamentos`);
+  await sql(`delete from caixinha`);
+  for (const item of data.lancamentos) {
     await sql(
-      `insert into caixinha (id, saldo_centavos, negativo_centavos) values ('atual', $1, $2)`,
-      [data.caixinha.saldoCentavos, data.caixinha.negativoCentavos],
+      `insert into lancamentos (
+         id, nome, valor_centavos, status, grupo, vencimento, lote, lote_titulo, lote_valor_centavos, ordem
+       ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+       on conflict (id) do nothing`,
+      [
+        item.id,
+        item.nome,
+        item.valorCentavos,
+        item.status,
+        item.grupo,
+        item.vencimento ?? null,
+        item.lote ?? "",
+        item.loteTitulo ?? "",
+        item.loteValorCentavos ?? null,
+        item.ordem,
+      ],
     );
   }
-
   await sql(
-    `insert into settings (key, value) values ('competencia', $1)
-     on conflict (key) do update set value = excluded.value, updated_at = now()`,
-    [data.competencia],
+    `insert into caixinha (id, saldo_centavos, negativo_centavos) values ('atual', $1, $2)`,
+    [data.caixinha.saldoCentavos, data.caixinha.negativoCentavos],
   );
+  await sql(`insert into settings (key, value) values ('competencia', $1)`, [data.competencia]);
 }
 
 export async function listLancamentos(): Promise<Lancamento[]> {
@@ -154,13 +159,14 @@ export async function getEstado(): Promise<{
 }> {
   const lancamentos = await listLancamentos();
   const caixinha = await getCaixinha();
+  const competencia = await getCompetencia();
   const resumo = computeResumo(lancamentos);
   return {
-    competencia: COMPETENCIA,
+    competencia,
     lancamentos,
     caixinha,
     resumo,
-    whatsapp: formatWhatsApp(COMPETENCIA, lancamentos, resumo, caixinha),
+    whatsapp: formatWhatsApp(competencia, lancamentos, resumo, caixinha),
   };
 }
 
@@ -294,4 +300,61 @@ export async function updateCaixinha(patch: {
     saldoCentavos: Number(row.saldo_centavos),
     negativoCentavos: Number(row.negativo_centavos),
   };
+}
+
+export async function avancarMes(): Promise<string> {
+  await ensureSeeded();
+  const from = await getCompetencia();
+  const to = nextCompetencia(from);
+  const items = await listLancamentos();
+  const { keep, create } = planNextMonth(items, from, to);
+
+  await sql(`delete from lancamentos`);
+  let ordem = 1;
+  for (const item of keep) {
+    await sql(
+      `insert into lancamentos (
+         id, nome, valor_centavos, status, grupo, vencimento, lote, lote_titulo, lote_valor_centavos, ordem
+       ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+      [
+        item.id,
+        item.nome,
+        item.valorCentavos,
+        item.status,
+        item.grupo,
+        item.vencimento,
+        item.lote,
+        item.loteTitulo,
+        item.loteValorCentavos,
+        ordem,
+      ],
+    );
+    ordem += 1;
+  }
+  for (const item of create) {
+    await sql(
+      `insert into lancamentos (
+         id, nome, valor_centavos, status, grupo, vencimento, lote, lote_titulo, lote_valor_centavos, ordem
+       ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+      [
+        slugId(item.nome),
+        item.nome,
+        item.valorCentavos,
+        "em_aberto",
+        item.grupo,
+        item.vencimento,
+        "",
+        item.loteTitulo,
+        null,
+        ordem,
+      ],
+    );
+    ordem += 1;
+  }
+  await sql(
+    `insert into settings (key, value) values ('competencia', $1)
+     on conflict (key) do update set value = excluded.value, updated_at = now()`,
+    [to],
+  );
+  return to;
 }

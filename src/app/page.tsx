@@ -13,6 +13,7 @@ import {
   formatVencimento,
   headingMensalidade,
   isPendenciaAnterior,
+  nextCompetencia,
   statusLabel,
 } from "@/lib/format";
 
@@ -96,6 +97,7 @@ export default function Page() {
   const [saldoDraft, setSaldoDraft] = useState("");
   const [negativoDraft, setNegativoDraft] = useState("");
   const [loggingIn, setLoggingIn] = useState(false);
+  const [mesOpen, setMesOpen] = useState(false);
 
   function sessionLost() {
     setNeedsCode(true);
@@ -103,6 +105,7 @@ export default function Page() {
     setEstado(null);
     setEdit(null);
     setCaixaOpen(false);
+    setMesOpen(false);
   }
 
   async function load() {
@@ -262,6 +265,24 @@ export default function Page() {
     await load();
   }
 
+  async function abrirProximoMes() {
+    setBusy(true);
+    const res = await fetch("/api/competencia", { method: "POST", credentials: "same-origin" });
+    setBusy(false);
+    if (res.status === 401) {
+      sessionLost();
+      return;
+    }
+    if (!res.ok) {
+      setToast("Não foi possível abrir o próximo mês");
+      return;
+    }
+    setMesOpen(false);
+    setTab("receber");
+    setEstado(await res.json());
+    setToast("Próximo mês aberto");
+  }
+
   async function copyWhatsApp() {
     if (!estado) return;
     try {
@@ -277,6 +298,9 @@ export default function Page() {
       (estado?.lancamentos.filter((item) => item.status !== "pago") ?? []).slice().sort((a, b) => {
         if (a.status === "atrasado" && b.status !== "atrasado") return -1;
         if (a.status !== "atrasado" && b.status === "atrasado") return 1;
+        if (a.status === "atrasado" && b.status === "atrasado") {
+          return (a.vencimento ?? "").localeCompare(b.vencimento ?? "");
+        }
         return a.ordem - b.ordem;
       }),
     [estado],
@@ -677,6 +701,9 @@ export default function Page() {
             </button>
           </article>
           <pre className="empty whatsapp-preview">{estado.whatsapp}</pre>
+          <button className="pay" type="button" disabled={busy} onClick={() => setMesOpen(true)}>
+            Abrir {formatCompetencia(nextCompetencia(estado.competencia))}
+          </button>
         </section>
       ) : null}
 
@@ -728,6 +755,24 @@ export default function Page() {
               Cancelar
             </button>
           </form>
+        </div>
+      ) : null}
+
+      {mesOpen ? (
+        <div className="sheet" onClick={() => setMesOpen(false)}>
+          <div className="sheet-card" onClick={(e) => e.stopPropagation()}>
+            <h2>Abrir {formatCompetencia(nextCompetencia(estado.competencia))}?</h2>
+            <p className="note">
+              Abre a mensalidade de cada cliente no mês novo. Quem não pagou fica também em atraso, com a data
+              antiga. Extras já pagos saem. A caixinha permanece.
+            </p>
+            <button className="pay" type="button" disabled={busy} onClick={abrirProximoMes}>
+              Abrir próximo mês
+            </button>
+            <button className="ghost" type="button" onClick={() => setMesOpen(false)}>
+              Cancelar
+            </button>
+          </div>
         </div>
       ) : null}
 

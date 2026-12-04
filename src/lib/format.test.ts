@@ -10,8 +10,11 @@ import {
   formatWhatsApp,
   headingMensalidade,
   isPendenciaAnterior,
+  moveDueToCompetencia,
+  nextCompetencia,
   parseIsoDate,
   parseReais,
+  planNextMonth,
 } from "./format";
 
 function item(partial: Partial<Lancamento> & Pick<Lancamento, "id" | "nome" | "valorCentavos" | "status">): Lancamento {
@@ -135,6 +138,44 @@ describe("texto de cobrança", () => {
   it("competência dezembro sai em minúsculas no painel", () => {
     assert.equal(formatCompetencia("2026-12"), "dezembro/2026");
     assert.equal(formatCompetencia("2026-12", "upper"), "DEZEMBRO/2026");
+  });
+
+  it("próximo mês leva atraso e recria mensalidade paga", () => {
+    assert.equal(nextCompetencia("2026-12"), "2027-01");
+    assert.equal(moveDueToCompetencia("2026-12-10", "2027-01"), "2027-01-10");
+    const plan = planNextMonth(
+      [
+        item({
+          id: "carina",
+          nome: "Carina",
+          valorCentavos: 20000,
+          status: "pago",
+          vencimento: "2026-12-10",
+        }),
+        item({
+          id: "cinthya",
+          nome: "Cinthya (MEI)",
+          valorCentavos: 7000,
+          status: "atrasado",
+          vencimento: "2026-11-25",
+        }),
+        item({
+          id: "gi",
+          nome: "Gi",
+          valorCentavos: 10000,
+          status: "pago",
+          grupo: "extra",
+        }),
+      ],
+      "2026-12",
+      "2027-01",
+    );
+    assert.equal(plan.keep.length, 1);
+    assert.equal(plan.keep[0]?.nome, "Cinthya (MEI)");
+    assert.equal(plan.keep[0]?.status, "atrasado");
+    assert.equal(plan.create.length, 2);
+    assert.ok(plan.create.some((row) => row.nome === "Carina" && row.vencimento === "2027-01-10"));
+    assert.ok(plan.create.some((row) => row.nome === "Cinthya (MEI)" && row.vencimento === "2027-01-25"));
   });
 
   it("cliente sem vencimento não vira undefined/vencimento", () => {
