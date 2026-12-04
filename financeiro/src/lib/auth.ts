@@ -6,13 +6,17 @@ export function accessCode(): string {
   return process.env.FINANCEIRO_ACCESS_CODE?.trim() ?? "";
 }
 
+export function isOpenAccess(): boolean {
+  return accessCode() === "" && process.env.NODE_ENV !== "production";
+}
+
 function tokenFor(code: string): string {
   return createHmac("sha256", "controle-financeiro").update(code).digest("hex");
 }
 
 export function isAuthorized(request: Request): boolean {
   const code = accessCode();
-  if (code === "") return true;
+  if (code === "") return isOpenAccess();
   const cookie = request.headers.get("cookie") ?? "";
   const match = cookie
     .split(";")

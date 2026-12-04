@@ -1,10 +1,9 @@
 import { timingSafeEqual } from "node:crypto";
-import { accessCode, isAuthorized, loginCookie, unauthorized } from "@/lib/auth";
+import { accessCode, isAuthorized, isOpenAccess, loginCookie, unauthorized } from "@/lib/auth";
 
 export async function GET(request: Request) {
-  const code = accessCode();
   return Response.json(
-    { ok: isAuthorized(request), needsCode: code !== "" },
+    { ok: isAuthorized(request), needsCode: !isOpenAccess() },
     { headers: { "cache-control": "private, no-store" } },
   );
 }
@@ -12,6 +11,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const expected = accessCode();
   if (expected === "") {
+    if (!isOpenAccess()) return unauthorized();
     return Response.json({ ok: true }, { headers: { "cache-control": "private, no-store" } });
   }
   const body = (await request.json().catch(() => null)) as { code?: string } | null;
