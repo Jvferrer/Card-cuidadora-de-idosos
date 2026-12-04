@@ -1,6 +1,15 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 
 const COOKIE = "financeiro_ok";
+const TOKEN_RE = /^[a-f0-9]{64}$/;
+const MAX_SESSIONS = 10;
+
+const globalStore = globalThis as typeof globalThis & { __financeSessions?: Set<string> };
+
+function sessions(): Set<string> {
+  globalStore.__financeSessions ??= new Set<string>();
+  return globalStore.__financeSessions;
+}
 
 export function accessCode(): string {
   return process.env.FINANCEIRO_ACCESS_CODE?.trim() ?? "";
@@ -10,8 +19,19 @@ export function isOpenAccess(): boolean {
   return accessCode() === "" && process.env.NODE_ENV !== "production";
 }
 
-export function tokenFor(code: string): string {
-  return createHmac("sha256", code).update("finance-bivisoni-session").digest("hex");
+function hashToken(token: string): string {
+  return createHash("sha256").update(token).digest("hex");
+}
+
+export function createSession(): string {
+  const token = randomBytes(32).toString("hex");
+  const store = sessions();
+  store.add(hashToken(token));
+  if (store.size > MAX_SESSIONS) {
+    const oldest = store.values().next().value;
+    if (oldest) store.delete(oldest);
+  }
+  return token;
 }
 
 function readCookie(request: Request): string | null {
@@ -24,14 +44,15 @@ function readCookie(request: Request): string | null {
 }
 
 export function isAuthorized(request: Request): boolean {
-  const code = accessCode();
-  if (code === "") return isOpenAccess();
+  if (accessCode() === "") return isOpenAccess();
   const got = readCookie(request);
-  if (!got) return false;
-  const expected = tokenFor(code);
-  const a = Buffer.from(got);
-  const b = Buffer.from(expected);
-  return a.length === b.length && timingSafeEqual(a, b);
+  if (!got || !TOKEN_RE.test(got)) return false;
+  return sessions().has(hashToken(got));
+}
+
+export function revokeRequestSession(request: Request): void {
+  const got = readCookie(request);
+  if (got && TOKEN_RE.test(got)) sessions().delete(hashToken(got));
 }
 
 function cookieFlags(): string {
@@ -39,8 +60,8 @@ function cookieFlags(): string {
   return `Path=/; HttpOnly; SameSite=Lax${secure}`;
 }
 
-export function loginCookie(code: string): string {
-  return `${COOKIE}=${tokenFor(code)}; ${cookieFlags()}; Max-Age=31536000`;
+export function loginCookie(token = createSession()): string {
+  return `${COOKIE}=${token}; ${cookieFlags()}; Max-Age=31536000`;
 }
 
 export function logoutCookie(): string {
@@ -58,4 +79,8 @@ export function codesEqual(got: string, expected: string): boolean {
   const a = Buffer.from(got);
   const b = Buffer.from(expected);
   return a.length === b.length && timingSafeEqual(a, b);
+}
+
+export function resetSessions(): void {
+  sessions().clear();
 }

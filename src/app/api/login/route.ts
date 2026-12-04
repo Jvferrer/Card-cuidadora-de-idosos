@@ -5,6 +5,7 @@ import {
   isOpenAccess,
   loginCookie,
   logoutCookie,
+  revokeRequestSession,
   unauthorized,
 } from "@/lib/auth";
 import {
@@ -68,13 +69,14 @@ export async function POST(request: Request) {
     {
       headers: {
         "cache-control": "private, no-store",
-        "set-cookie": loginCookie(expected),
+        "set-cookie": loginCookie(),
       },
     },
   );
 }
 
-export async function DELETE() {
+export async function DELETE(request: Request) {
+  revokeRequestSession(request);
   return Response.json(
     { ok: true, needsCode: !isOpenAccess() },
     {

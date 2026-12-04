@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
+import { resetSessions } from "../../../lib/auth";
 import { resetLoginAttempts } from "../../../lib/rate-limit";
 import { DELETE, GET, POST } from "./route";
 
@@ -10,6 +11,7 @@ beforeEach(() => {
   process.env.FINANCEIRO_ACCESS_CODE = "casa-bivisoni";
   process.env.NODE_ENV = "development";
   resetLoginAttempts();
+  resetSessions();
 });
 
 afterEach(() => {
@@ -17,6 +19,7 @@ afterEach(() => {
   else process.env.FINANCEIRO_ACCESS_CODE = originalCode;
   process.env.NODE_ENV = originalEnv;
   resetLoginAttempts();
+  resetSessions();
 });
 
 describe("POST /api/login — partição de equivalência", () => {
@@ -105,9 +108,12 @@ describe("GET e DELETE /api/login — transição de estado", () => {
     const inside = await GET(new Request("http://local/api/login", { headers: { cookie } }));
     assert.equal((await inside.json()).ok, true);
 
-    const out = await DELETE();
+    const out = await DELETE(new Request("http://local/api/login", { method: "DELETE", headers: { cookie } }));
     assert.equal(out.status, 200);
     assert.match(out.headers.get("set-cookie") ?? "", /Max-Age=0/);
+
+    const reused = await GET(new Request("http://local/api/login", { headers: { cookie } }));
+    assert.equal((await reused.json()).ok, false);
 
     const after = await GET(new Request("http://local/api/login"));
     const body = await after.json();

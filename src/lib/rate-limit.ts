@@ -6,9 +6,13 @@ type Bucket = { fails: number; blockedUntil: number };
 const buckets = new Map<string, Bucket>();
 
 export function loginClientKey(request: Request): string {
-  const forwarded = request.headers.get("x-forwarded-for");
-  const ip = forwarded?.split(",")[0]?.trim() || request.headers.get("x-real-ip")?.trim() || "local";
-  return ip.slice(0, 64);
+  const realIp = request.headers.get("x-real-ip")?.trim();
+  if (realIp) return realIp.slice(0, 64);
+  const hops = (request.headers.get("x-forwarded-for") ?? "")
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean);
+  return (hops.at(-1) || "local").slice(0, 64);
 }
 
 export function isLoginBlocked(key: string, now = Date.now()): { blocked: boolean; retryAfterSec: number } {
