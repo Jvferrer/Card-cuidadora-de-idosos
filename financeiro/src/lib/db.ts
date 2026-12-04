@@ -21,7 +21,7 @@ export async function sql<T = Record<string, unknown>>(
 ): Promise<T[]> {
   if (databaseUrl !== "") {
     pool ??= new pg.Pool({ connectionString: databaseUrl, max: 5 });
-    postgresReady ??= migratePostgres(pool).catch((error: unknown) => {
+    postgresReady ??= migratePostgres().catch((error: unknown) => {
       postgresReady = undefined;
       throw error;
     });
@@ -35,13 +35,16 @@ export async function sql<T = Record<string, unknown>>(
   return (await (await local).query<T>(text, params)).rows;
 }
 
-async function migratePostgres(target: pg.Pool): Promise<void> {
+async function migratePostgres(): Promise<void> {
   const files = await migrationFiles();
   if (files.length === 0) return;
-  const client = await target.connect();
+  // Use a dedicated client (unpooled when available). Session SET/advisory
+  // locks fail on transaction poolers and would block every query.
+  const client = new pg.Client({
+    connectionString: process.env.DATABASE_URL_UNPOOLED?.trim() || databaseUrl,
+  });
+  await client.connect();
   try {
-    await client.query("set lock_timeout = '60s'");
-    await client.query("select pg_advisory_lock(7272742)");
     await client.query(
       "create table if not exists schema_migrations (name text primary key, applied_at timestamptz not null default now())",
     );
@@ -54,7 +57,10 @@ async function migratePostgres(target: pg.Pool): Promise<void> {
       await client.query("begin");
       try {
         await client.query(await readFile(`migrations/${file}`, "utf8"));
-        await client.query("insert into schema_migrations (name) values ($1)", [file]);
+        await client.query(
+          "insert into schema_migrations (name) values ($1) on conflict (name) do nothing",
+          [file],
+        );
         await client.query("commit");
       } catch (error) {
         await client.query("rollback");
@@ -62,8 +68,7 @@ async function migratePostgres(target: pg.Pool): Promise<void> {
       }
     }
   } finally {
-    await client.query("select pg_advisory_unlock(7272742)").catch(() => undefined);
-    client.release();
+    await client.end();
   }
 }
 
