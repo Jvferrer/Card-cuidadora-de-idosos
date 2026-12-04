@@ -63,6 +63,36 @@ export function brl(centavos: number): string {
   });
 }
 
+export function parseReais(value: unknown): number | null {
+  if (typeof value === "number" && Number.isFinite(value) && value >= 0) {
+    return Math.round(value * 100);
+  }
+  if (typeof value !== "string") return null;
+  if (value.trim().startsWith("-")) return null;
+  const trimmed = value.trim().replace(/[^\d.,]/g, "");
+  if (!trimmed) return null;
+  const parsed = trimmed.includes(",")
+    ? Number(trimmed.replace(/\./g, "").replace(",", "."))
+    : /^\d+[.,]\d{1,2}$/.test(trimmed)
+      ? Number(trimmed)
+      : Number(trimmed.replace(/\./g, ""));
+  if (!Number.isFinite(parsed) || parsed < 0 || parsed > 1_000_000) return null;
+  return Math.round(parsed * 100);
+}
+
+export function parseIsoDate(value: unknown): string | null {
+  if (value == null || value === "") return null;
+  if (typeof value !== "string") return null;
+  const iso = value.trim().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null;
+  const date = new Date(`${iso}T00:00:00Z`);
+  return Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== iso ? null : iso;
+}
+
+export function parseGrupo(value: unknown): Grupo | null {
+  return value === "mensalidade" || value === "extra" || value === "novo" ? value : null;
+}
+
 export function computeResumo(lancamentos: Lancamento[]): Resumo {
   let previstoCentavos = 0;
   let recebidoCentavos = 0;

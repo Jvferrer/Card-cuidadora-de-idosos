@@ -10,6 +10,8 @@ import {
   formatWhatsApp,
 } from "./format";
 
+const LANCAMENTO_SELECT = `id, nome, valor_centavos, status, grupo, vencimento, lote, lote_titulo, lote_valor_centavos, ordem`;
+
 const STATUSES: Status[] = ["pago", "em_aberto", "pendente", "atrasado"];
 const seedData = seed as SeedFile;
 const COMPETENCIA = seedData.competencia;
@@ -167,7 +169,71 @@ export function parseStatus(value: unknown): Status | null {
   return typeof value === "string" && STATUSES.includes(value as Status) ? (value as Status) : null;
 }
 
+export type LancamentoInput = {
+  nome: string;
+  valorCentavos: number;
+  status: Status;
+  grupo: Grupo;
+  vencimento: string | null;
+  loteTitulo: string;
+};
+
+export function slugId(nome: string): string {
+  const base =
+    nome
+      .normalize("NFD")
+      .replace(/\p{M}/gu, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 40) || "cobranca";
+  return `${base}-${Date.now().toString(36)}`.slice(0, 64);
+}
+
 export async function updateStatus(id: string, status: Status): Promise<Lancamento | null> {
+  return updateLancamento(id, { status });
+}
+
+export async function createLancamento(input: LancamentoInput): Promise<Lancamento> {
+  await ensureSeeded();
+  const [next] = await sql<{ n: number | string }>(
+    `select coalesce(max(ordem), 0) + 1 as n from lancamentos`,
+  );
+  const id = slugId(input.nome);
+  const rows = await sql<{
+    id: string;
+    nome: string;
+    valor_centavos: number | string;
+    status: string;
+    grupo: string;
+    vencimento: string | Date | null;
+    lote: string;
+    lote_titulo: string;
+    lote_valor_centavos: number | string | null;
+    ordem: number | string;
+  }>(
+    `insert into lancamentos (
+       id, nome, valor_centavos, status, grupo, vencimento, lote, lote_titulo, lote_valor_centavos, ordem
+     ) values ($1, $2, $3, $4, $5, $6, '', $7, null, $8)
+     returning ${LANCAMENTO_SELECT}`,
+    [
+      id,
+      input.nome,
+      input.valorCentavos,
+      input.status,
+      input.grupo,
+      input.vencimento,
+      input.loteTitulo,
+      Number(next?.n ?? 1),
+    ],
+  );
+  return mapRow(rows[0]);
+}
+
+export async function updateLancamento(
+  id: string,
+  patch: Partial<LancamentoInput>,
+): Promise<Lancamento | null> {
   await ensureSeeded();
   const rows = await sql<{
     id: string;
@@ -182,12 +248,33 @@ export async function updateStatus(id: string, status: Status): Promise<Lancamen
     ordem: number | string;
   }>(
     `update lancamentos
-     set status = $2, updated_at = now()
+     set nome = coalesce($2, nome),
+         valor_centavos = coalesce($3, valor_centavos),
+         status = coalesce($4, status),
+         grupo = coalesce($5, grupo),
+         vencimento = case when $6 = 1 then $7 else vencimento end,
+         lote_titulo = coalesce($8, lote_titulo),
+         updated_at = now()
      where id = $1
-     returning id, nome, valor_centavos, status, grupo, vencimento, lote, lote_titulo, lote_valor_centavos, ordem`,
-    [id, status],
+     returning ${LANCAMENTO_SELECT}`,
+    [
+      id,
+      patch.nome ?? null,
+      patch.valorCentavos ?? null,
+      patch.status ?? null,
+      patch.grupo ?? null,
+      patch.vencimento === undefined ? 0 : 1,
+      patch.vencimento ?? null,
+      patch.loteTitulo ?? null,
+    ],
   );
   return rows[0] ? mapRow(rows[0]) : null;
+}
+
+export async function deleteLancamento(id: string): Promise<boolean> {
+  await ensureSeeded();
+  const rows = await sql<{ id: string }>(`delete from lancamentos where id = $1 returning id`, [id]);
+  return Boolean(rows[0]);
 }
 
 export async function updateCaixinha(patch: {

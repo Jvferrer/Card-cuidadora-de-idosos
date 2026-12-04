@@ -7,6 +7,8 @@ import {
   formatCompetencia,
   formatWhatsApp,
   isPendenciaAnterior,
+  parseIsoDate,
+  parseReais,
 } from "./format";
 
 function item(partial: Partial<Lancamento> & Pick<Lancamento, "id" | "nome" | "valorCentavos" | "status">): Lancamento {
@@ -88,6 +90,19 @@ describe("datas e valores — análise de valor-limite", () => {
 
   it("caixinha 339012 vira R$ 3.390,12", () => {
     assert.match(brl(339012), /3\.390,12/);
+  });
+
+  it("parseReais aceita 70 e 70,00", () => {
+    assert.equal(parseReais("70"), 7000);
+    assert.equal(parseReais("70,00"), 7000);
+    assert.equal(parseReais("0"), 0);
+    assert.equal(parseReais("-1"), null);
+  });
+
+  it("parseIsoDate rejeita data inválida", () => {
+    assert.equal(parseIsoDate("2026-12-10"), "2026-12-10");
+    assert.equal(parseIsoDate("2026-02-31"), null);
+    assert.equal(parseIsoDate(""), null);
   });
 });
 

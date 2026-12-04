@@ -120,6 +120,13 @@ button {
   padding: 10px 12px;
 }
 
+.ghost-light {
+  background: transparent;
+  color: #fff;
+  border: 1px solid #eadfd2 !important;
+  font-weight: 700;
+}
+
 .copy {
   background: var(--caramel);
   color: var(--espresso-2);
@@ -177,7 +184,7 @@ button {
 
 .tabs {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: 1fr 1fr;
   gap: 8px;
   margin: 16px 0 12px;
 }
@@ -221,6 +228,14 @@ button {
   grid-template-columns: 1fr auto;
   gap: 8px;
   align-items: center;
+}
+
+.row-main {
+  background: none;
+  border: 0;
+  padding: 0;
+  text-align: left;
+  min-width: 0;
 }
 
 .row strong {
@@ -303,7 +318,8 @@ button {
   z-index: 20;
 }
 
-.sheet form {
+.sheet > form,
+.sheet-card {
   background: var(--card);
   width: 100%;
   border-radius: 16px 16px 0 0;
@@ -311,6 +327,63 @@ button {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  max-height: 92vh;
+  overflow: auto;
+}
+
+.cobranca-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.cobranca-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.cobranca-form input,
+.cobranca-form select {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px;
+  background: #fff;
+  color: var(--ink);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0 12px;
+}
+
+.chip {
+  border: 1px solid var(--line);
+  background: var(--card);
+  border-radius: 999px;
+  padding: 8px 12px;
+  min-height: 40px;
+}
+
+.chip.active {
+  background: var(--espresso);
+  color: #fff;
+  border-color: var(--espresso);
+}
+
+.danger {
+  background: var(--red-bg);
+  color: var(--red);
+  border: 0;
+  border-radius: 10px;
+  padding: 10px 12px;
+  min-height: 44px;
 }
 
 .sheet h2 {

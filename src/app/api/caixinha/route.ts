@@ -1,21 +1,6 @@
 import { isAuthorized, unauthorized } from "@/lib/auth";
 import { updateCaixinha } from "@/lib/financeiro";
-
-function parseReais(value: unknown): number | null {
-  if (typeof value === "number" && Number.isFinite(value) && value >= 0) {
-    return Math.round(value * 100);
-  }
-  if (typeof value !== "string") return null;
-  const trimmed = value.trim().replace(/[^\d.,]/g, "");
-  if (!trimmed) return null;
-  const parsed = trimmed.includes(",")
-    ? Number(trimmed.replace(/\./g, "").replace(",", "."))
-    : /^\d+[.,]\d{1,2}$/.test(trimmed)
-      ? Number(trimmed)
-      : Number(trimmed.replace(/\./g, ""));
-  if (!Number.isFinite(parsed) || parsed < 0) return null;
-  return Math.round(parsed * 100);
-}
+import { parseReais } from "@/lib/format";
 
 export async function PATCH(request: Request) {
   if (!isAuthorized(request)) return unauthorized();

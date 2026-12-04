@@ -3,6 +3,7 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import {
   type Caixinha,
+  type Grupo,
   type Lancamento,
   type Resumo,
   type Status,
@@ -21,7 +22,38 @@ type Estado = {
   whatsapp: string;
 };
 
-type Tab = "receber" | "lancamentos" | "resumo";
+type Tab = "receber" | "lancar" | "lancamentos" | "resumo";
+
+type Draft = {
+  nome: string;
+  valor: string;
+  vencimento: string;
+  grupo: Grupo;
+  status: Status;
+  nota: string;
+};
+
+function emptyDraft(competencia: string): Draft {
+  return {
+    nome: "",
+    valor: "",
+    vencimento: `${competencia}-10`,
+    grupo: "mensalidade",
+    status: "em_aberto",
+    nota: "",
+  };
+}
+
+function draftFrom(item: Lancamento): Draft {
+  return {
+    nome: item.nome,
+    valor: reaisInput(item.valorCentavos),
+    vencimento: item.vencimento ?? "",
+    grupo: item.grupo,
+    status: item.status,
+    nota: item.loteTitulo,
+  };
+}
 
 function reaisInput(centavos: number): string {
   return (centavos / 100).toLocaleString("pt-BR", {
@@ -52,6 +84,7 @@ export default function Page() {
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState("");
   const [edit, setEdit] = useState<Lancamento | null>(null);
+  const [draft, setDraft] = useState<Draft>(emptyDraft("2026-12"));
   const [caixaOpen, setCaixaOpen] = useState(false);
   const [saldoDraft, setSaldoDraft] = useState("");
   const [negativoDraft, setNegativoDraft] = useState("");
@@ -110,6 +143,47 @@ export default function Page() {
     await load();
   }
 
+  async function saveDraft(event: FormEvent, id?: string) {
+    event.preventDefault();
+    setBusy(true);
+    const payload = {
+      nome: draft.nome,
+      valor: draft.valor,
+      vencimento: draft.vencimento || null,
+      grupo: draft.grupo,
+      status: draft.status,
+      nota: draft.nota,
+    };
+    const res = await fetch(id ? `/api/lancamentos/${id}` : "/api/lancamentos", {
+      method: id ? "PATCH" : "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    setBusy(false);
+    if (!res.ok) {
+      setToast("Não foi possível salvar a cobrança");
+      return;
+    }
+    setEdit(null);
+    setDraft(emptyDraft(estado?.competencia ?? "2026-12"));
+    setToast(id ? "Cobrança atualizada" : "Cobrança lançada");
+    setTab("receber");
+    await load();
+  }
+
+  async function removeLancamento(id: string) {
+    setBusy(true);
+    const res = await fetch(`/api/lancamentos/${id}`, { method: "DELETE" });
+    setBusy(false);
+    if (!res.ok) {
+      setToast("Não foi possível excluir");
+      return;
+    }
+    setEdit(null);
+    setToast("Cobrança excluída");
+    await load();
+  }
+
   async function saveCaixinha(event: FormEvent) {
     event.preventDefault();
     setBusy(true);
@@ -154,10 +228,10 @@ export default function Page() {
       const key =
         item.status === "atrasado"
           ? "atraso"
-          : item.vencimento
-            ? item.vencimento
-            : item.grupo === "extra"
-              ? "extras"
+          : item.grupo === "extra"
+            ? "extras"
+            : item.vencimento
+              ? item.vencimento
               : "sem-vencimento";
       const list = map.get(key) ?? [];
       list.push(item);
@@ -194,6 +268,10 @@ export default function Page() {
   }, [estado]);
 
   const novos = estado?.lancamentos.filter((item) => item.grupo === "novo") ?? [];
+  const nomesClientes = useMemo(() => {
+    const names = new Set((estado?.lancamentos ?? []).map((item) => item.nome));
+    return [...names].sort((a, b) => a.localeCompare(b, "pt-BR"));
+  }, [estado]);
 
   useEffect(() => {
     if (!toast) return;
@@ -253,6 +331,16 @@ export default function Page() {
           <button className="copy" type="button" onClick={copyWhatsApp}>
             Copiar cobrança
           </button>
+          <button
+            className="ghost-light"
+            type="button"
+            onClick={() => {
+              setDraft(emptyDraft(estado.competencia));
+              setTab("lancar");
+            }}
+          >
+            Nova cobrança
+          </button>
         </div>
       </header>
 
@@ -303,6 +391,15 @@ export default function Page() {
         <button className={tab === "receber" ? "active" : ""} onClick={() => setTab("receber")}>
           Cobranças ({abertos.length})
         </button>
+        <button
+          className={tab === "lancar" ? "active" : ""}
+          onClick={() => {
+            setDraft(emptyDraft(estado.competencia));
+            setTab("lancar");
+          }}
+        >
+          Lançar
+        </button>
         <button className={tab === "lancamentos" ? "active" : ""} onClick={() => setTab("lancamentos")}>
           Clientes
         </button>
@@ -332,7 +429,14 @@ export default function Page() {
                 <div className="list">
                   {items.map((item) => (
                     <article className="row" key={item.id}>
-                      <div>
+                      <button
+                        type="button"
+                        className="row-main"
+                        onClick={() => {
+                          setEdit(item);
+                          setDraft(draftFrom(item));
+                        }}
+                      >
                         <strong>
                           {item.nome} <span className={`tag ${item.status}`}>{statusLabel(item.status)}</span>
                         </strong>
@@ -341,7 +445,7 @@ export default function Page() {
                           {item.vencimento ? ` · vence ${formatVencimento(item.vencimento)}` : ""}
                           {item.loteTitulo ? ` · ${item.loteTitulo}` : ""}
                         </small>
-                      </div>
+                      </button>
                       <button className="pay" disabled={busy} onClick={() => setStatus(item.id, "pago")}>
                         Recebi
                       </button>
@@ -351,6 +455,34 @@ export default function Page() {
               </div>
             ))
           )}
+        </section>
+      ) : null}
+
+      {tab === "lancar" ? (
+        <section>
+          <h2 className="section-title">Nova cobrança</h2>
+          <p className="note">Mensalidade do mês, extra ou cliente novo. Para alterar uma existente, toque no nome em Cobranças ou Clientes.</p>
+          {nomesClientes.length > 0 ? (
+            <div className="chips">
+              {nomesClientes.map((nome) => (
+                <button
+                  key={nome}
+                  type="button"
+                  className={draft.nome === nome ? "chip active" : "chip"}
+                  onClick={() => setDraft((current) => ({ ...current, nome }))}
+                >
+                  {nome}
+                </button>
+              ))}
+            </div>
+          ) : null}
+          <CobrancaForm
+            draft={draft}
+            busy={busy}
+            submitLabel="Lançar cobrança"
+            onChange={setDraft}
+            onSubmit={(event) => saveDraft(event)}
+          />
         </section>
       ) : null}
 
@@ -370,7 +502,10 @@ export default function Page() {
                     item={item}
                     busy={busy}
                     onPaid={() => setStatus(item.id, "pago")}
-                    onEdit={() => setEdit(item)}
+                    onEdit={() => {
+                      setEdit(item);
+                      setDraft(draftFrom(item));
+                    }}
                   />
                 ))}
               </div>
@@ -397,7 +532,10 @@ export default function Page() {
                           item={item}
                           busy={busy}
                           onPaid={() => setStatus(item.id, "pago")}
-                          onEdit={() => setEdit(item)}
+                          onEdit={() => {
+                      setEdit(item);
+                      setDraft(draftFrom(item));
+                    }}
                         />
                       ))}
                     </article>
@@ -409,7 +547,10 @@ export default function Page() {
                     item={item}
                     busy={busy}
                     onPaid={() => setStatus(item.id, "pago")}
-                    onEdit={() => setEdit(item)}
+                    onEdit={() => {
+                      setEdit(item);
+                      setDraft(draftFrom(item));
+                    }}
                   />
                 ))}
               </div>
@@ -426,7 +567,10 @@ export default function Page() {
                     item={item}
                     busy={busy}
                     onPaid={() => setStatus(item.id, "pago")}
-                    onEdit={() => setEdit(item)}
+                    onEdit={() => {
+                      setEdit(item);
+                      setDraft(draftFrom(item));
+                    }}
                   />
                 ))}
               </div>
@@ -479,34 +623,22 @@ export default function Page() {
 
       {edit ? (
         <div className="sheet" onClick={() => setEdit(null)}>
-          <form
-            onClick={(e) => e.stopPropagation()}
-            onSubmit={(e) => {
-              e.preventDefault();
-              setStatus(edit.id, edit.status);
-            }}
-          >
-            <h2>{edit.nome}</h2>
-            <p className="note">{brl(edit.valorCentavos)}</p>
-            <label>
-              Status da cobrança
-              <select
-                value={edit.status}
-                onChange={(e) => setEdit({ ...edit, status: e.target.value as Status })}
-              >
-                <option value="pago">Pago</option>
-                <option value="em_aberto">Em aberto</option>
-                <option value="pendente">Pendente</option>
-                <option value="atrasado">Em atraso</option>
-              </select>
-            </label>
-            <button className="pay" disabled={busy} type="submit">
-              Salvar
+          <div className="sheet-card" onClick={(e) => e.stopPropagation()}>
+            <h2>Atualizar cobrança</h2>
+            <CobrancaForm
+              draft={draft}
+              busy={busy}
+              submitLabel="Salvar alterações"
+              onChange={setDraft}
+              onSubmit={(event) => saveDraft(event, edit.id)}
+            />
+            <button className="danger" type="button" disabled={busy} onClick={() => removeLancamento(edit.id)}>
+              Excluir cobrança
             </button>
             <button className="ghost" type="button" onClick={() => setEdit(null)}>
               Cancelar
             </button>
-          </form>
+          </div>
         </div>
       ) : null}
 
@@ -574,5 +706,86 @@ function LancamentoRow({
         </button>
       )}
     </article>
+  );
+}
+
+function CobrancaForm({
+  draft,
+  busy,
+  submitLabel,
+  onChange,
+  onSubmit,
+}: {
+  draft: Draft;
+  busy: boolean;
+  submitLabel: string;
+  onChange: (draft: Draft) => void;
+  onSubmit: (event: FormEvent) => void;
+}) {
+  return (
+    <form className="cobranca-form" onSubmit={onSubmit}>
+      <label>
+        Cliente
+        <input
+          value={draft.nome}
+          onChange={(e) => onChange({ ...draft, nome: e.target.value })}
+          placeholder="Nome do cliente"
+          autoComplete="name"
+          required
+        />
+      </label>
+      <label>
+        Valor
+        <input
+          value={draft.valor}
+          onChange={(e) => onChange({ ...draft, valor: e.target.value })}
+          inputMode="decimal"
+          placeholder="0,00"
+          required
+        />
+      </label>
+      <label>
+        Vencimento
+        <input
+          type="date"
+          value={draft.vencimento}
+          onChange={(e) => onChange({ ...draft, vencimento: e.target.value })}
+        />
+      </label>
+      <label>
+        Tipo
+        <select
+          value={draft.grupo}
+          onChange={(e) => onChange({ ...draft, grupo: e.target.value as Grupo })}
+        >
+          <option value="mensalidade">Mensalidade</option>
+          <option value="extra">Serviço extra</option>
+          <option value="novo">Cliente novo</option>
+        </select>
+      </label>
+      <label>
+        Status
+        <select
+          value={draft.status}
+          onChange={(e) => onChange({ ...draft, status: e.target.value as Status })}
+        >
+          <option value="em_aberto">Em aberto</option>
+          <option value="pendente">Pendente</option>
+          <option value="atrasado">Em atraso</option>
+          <option value="pago">Pago</option>
+        </select>
+      </label>
+      <label>
+        Observação
+        <input
+          value={draft.nota}
+          onChange={(e) => onChange({ ...draft, nota: e.target.value })}
+          placeholder="MEI, regularização, avulso…"
+        />
+      </label>
+      <button className="pay" disabled={busy} type="submit">
+        {submitLabel}
+      </button>
+    </form>
   );
 }
