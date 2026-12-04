@@ -283,11 +283,20 @@ export default function Page() {
     setToast("Próximo mês aberto");
   }
 
-  async function copyWhatsApp() {
+  async function sendWhatsApp() {
     if (!estado) return;
+    const text = estado.whatsapp;
     try {
-      await navigator.clipboard.writeText(estado.whatsapp);
-      setToast("Cobrança copiada para o WhatsApp");
+      if (typeof navigator.share === "function") {
+        await navigator.share({ title: BRAND.name, text });
+        return;
+      }
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") return;
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      setToast("Copiado. Cole no WhatsApp.");
     } catch {
       setToast("Não foi possível copiar");
     }
@@ -369,12 +378,19 @@ export default function Page() {
         <form onSubmit={login}>
           <Brand />
           <h1>Entrar</h1>
-          <p className="note">Quem tiver o código entra — você e quem você compartilhar. O código é o mesmo para os dois.</p>
           <input
             value={code}
-            onChange={(e) => setCode(e.target.value)}
-            type="password"
-            autoComplete="current-password"
+            onChange={(e) => {
+              setCode(e.target.value);
+              if (loginError) setLoginError("");
+            }}
+            type="text"
+            inputMode="text"
+            autoComplete="off"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            enterKeyHint="go"
             autoFocus
             placeholder="Código de acesso"
             aria-label="Código de acesso"
@@ -394,7 +410,7 @@ export default function Page() {
     return (
       <div className="app">
         <Brand onLogout={needsCode ? logout : undefined} />
-        <p className="note">Carregando as cobranças…</p>
+        <p className="note">Carregando…</p>
         <p className="legal">{copyrightNotice()}</p>
       </div>
     );
@@ -416,8 +432,8 @@ export default function Page() {
           a receber este mês · {brl(resumo.recebidoCentavos)} já recebidos de {brl(resumo.previstoCentavos)}
         </p>
         <div className="hero-actions">
-          <button className="copy" type="button" onClick={copyWhatsApp}>
-            Copiar cobrança
+          <button className="copy" type="button" onClick={sendWhatsApp}>
+            WhatsApp
           </button>
           <button
             className="ghost-light"
@@ -476,10 +492,11 @@ export default function Page() {
       </p>
 
       <nav className="tabs" aria-label="Seções do painel">
-        <button className={tab === "receber" ? "active" : ""} onClick={() => setTab("receber")}>
+        <button type="button" className={tab === "receber" ? "active" : ""} onClick={() => setTab("receber")}>
           Cobranças ({abertos.length})
         </button>
         <button
+          type="button"
           className={tab === "lancar" ? "active" : ""}
           onClick={() => {
             setDraft(emptyDraft(estado.competencia));
@@ -488,10 +505,10 @@ export default function Page() {
         >
           Lançar
         </button>
-        <button className={tab === "lancamentos" ? "active" : ""} onClick={() => setTab("lancamentos")}>
+        <button type="button" className={tab === "lancamentos" ? "active" : ""} onClick={() => setTab("lancamentos")}>
           Clientes
         </button>
-        <button className={tab === "resumo" ? "active" : ""} onClick={() => setTab("resumo")}>
+        <button type="button" className={tab === "resumo" ? "active" : ""} onClick={() => setTab("resumo")}>
           Fechamento
         </button>
       </nav>
@@ -549,7 +566,6 @@ export default function Page() {
       {tab === "lancar" ? (
         <section>
           <h2 className="section-title">Nova cobrança</h2>
-          <p className="note">Mensalidade do mês, extra ou cliente novo. Para alterar uma existente, toque no nome em Cobranças ou Clientes.</p>
           {nomesClientes.length > 0 ? (
             <div className="chips">
               {nomesClientes.map((nome) => (
@@ -701,6 +717,9 @@ export default function Page() {
             </button>
           </article>
           <pre className="empty whatsapp-preview">{estado.whatsapp}</pre>
+          <button className="copy" type="button" onClick={sendWhatsApp}>
+            WhatsApp
+          </button>
           <button className="pay" type="button" disabled={busy} onClick={() => setMesOpen(true)}>
             Abrir {formatCompetencia(nextCompetencia(estado.competencia))}
           </button>
@@ -763,8 +782,7 @@ export default function Page() {
           <div className="sheet-card" onClick={(e) => e.stopPropagation()}>
             <h2>Abrir {formatCompetencia(nextCompetencia(estado.competencia))}?</h2>
             <p className="note">
-              Abre a mensalidade de cada cliente no mês novo. Quem não pagou fica também em atraso, com a data
-              antiga. Extras já pagos saem. A caixinha permanece.
+              Cria as mensalidades do mês novo. Quem não pagou fica em atraso. A caixinha não muda.
             </p>
             <button className="pay" type="button" disabled={busy} onClick={abrirProximoMes}>
               Abrir próximo mês
@@ -885,7 +903,7 @@ function CobrancaForm({
         <input
           value={draft.nota}
           onChange={(e) => onChange({ ...draft, nota: e.target.value })}
-          placeholder="MEI, regularização, avulso…"
+          placeholder="Opcional"
         />
       </label>
       <button className="pay" disabled={busy} type="submit">

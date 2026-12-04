@@ -146,6 +146,10 @@ button {
   background: var(--caramel);
   color: var(--espresso-2);
   font-weight: 700;
+  border: 0;
+  border-radius: var(--radius-btn);
+  padding: 10px 12px;
+  min-height: var(--control-h);
 }
 
 .grid {
@@ -501,9 +505,17 @@ button {
   line-height: 1.45;
 }
 
+.gate .pay {
+  width: 100%;
+}
+
 .gate .legal {
   width: min(100%, 360px);
   margin-top: 16px;
+}
+
+.list > .copy {
+  width: 100%;
 }
 
 .whatsapp-preview {
