@@ -119,7 +119,8 @@ export function formatWhatsApp(
   const monthLabel = formatCompetencia(competencia, "upper");
   const divider = "━━━━━━━━━━━━━━━";
   const lines: string[] = [
-    `💰 CONTROLE FINANCEIRO DE CLIENTES – ${monthLabel}`,
+    "Finance Bivisoni",
+    `💰 COBRANÇAS DE CLIENTES – ${monthLabel}`,
     "",
     divider,
     "",
@@ -179,7 +180,7 @@ export function formatWhatsApp(
   lines.push(
     divider,
     "",
-    `📊 RESUMO FINANCEIRO – ${monthLabel}`,
+    `📊 RESUMO DAS COBRANÇAS – ${monthLabel}`,
     "",
     `💰 Total previsto: ${brl(resumo.previstoCentavos)}`,
     `✅ Total recebido: ${brl(resumo.recebidoCentavos)}`,

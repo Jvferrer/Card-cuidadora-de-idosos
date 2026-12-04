@@ -30,6 +30,18 @@ function reaisInput(centavos: number): string {
   });
 }
 
+function Brand() {
+  return (
+    <div className="brand">
+      <img src="/logo-bivisoni.jpg" alt="Dois pugs, símbolo da Finance Bivisoni" width={52} height={52} />
+      <div>
+        <strong>Finance Bivisoni</strong>
+        <small>Cobranças e recebimentos</small>
+      </div>
+    </div>
+  );
+}
+
 export default function Page() {
   const [needsCode, setNeedsCode] = useState(false);
   const [authed, setAuthed] = useState(false);
@@ -94,7 +106,7 @@ export default function Page() {
     setBusy(false);
     if (!res.ok) return;
     setEdit(null);
-    setToast(status === "pago" ? "Marcado como pago" : "Status atualizado");
+    setToast(status === "pago" ? "Recebimento marcado" : "Cobrança atualizada");
     await load();
   }
 
@@ -120,7 +132,7 @@ export default function Page() {
     if (!estado) return;
     try {
       await navigator.clipboard.writeText(estado.whatsapp);
-      setToast("Resumo copiado para o WhatsApp");
+      setToast("Cobrança copiada para o WhatsApp");
     } catch {
       setToast("Não foi possível copiar");
     }
@@ -135,6 +147,24 @@ export default function Page() {
       }),
     [estado],
   );
+
+  const cobrancasAgrupadas = useMemo(() => {
+    const map = new Map<string, Lancamento[]>();
+    for (const item of abertos) {
+      const key =
+        item.status === "atrasado"
+          ? "atraso"
+          : item.vencimento
+            ? item.vencimento
+            : item.grupo === "extra"
+              ? "extras"
+              : "sem-vencimento";
+      const list = map.get(key) ?? [];
+      list.push(item);
+      map.set(key, list);
+    }
+    return [...map.entries()];
+  }, [abertos]);
 
   const gruposMensalidade = useMemo(() => {
     const map = new Map<string, Lancamento[]>();
@@ -175,15 +205,16 @@ export default function Page() {
     return (
       <div className="gate">
         <form onSubmit={login}>
-          <p className="note">Controle financeiro</p>
-          <h1>Digite o código</h1>
-          <p className="note">O mesmo código combinado no WhatsApp.</p>
+          <Brand />
+          <h1>Entrar</h1>
+          <p className="note">Digite o código para ver as cobranças do mês.</p>
           <input
             value={code}
             onChange={(e) => setCode(e.target.value)}
             type="password"
             autoComplete="current-password"
             placeholder="Código de acesso"
+            aria-label="Código de acesso"
           />
           {loginError ? <p className="error">{loginError}</p> : null}
           <button className="pay" type="submit">
@@ -197,7 +228,8 @@ export default function Page() {
   if (!estado) {
     return (
       <div className="app">
-        <p className="note">Carregando o painel…</p>
+        <Brand />
+        <p className="note">Carregando as cobranças…</p>
       </div>
     );
   }
@@ -206,34 +238,38 @@ export default function Page() {
   const pct = resumo.previstoCentavos
     ? Math.round((resumo.recebidoCentavos / resumo.previstoCentavos) * 100)
     : 0;
+  const mes = formatCompetencia(estado.competencia);
 
   return (
     <div className="app">
+      <Brand />
       <header className="hero">
-        <p>Controle financeiro · {formatCompetencia(estado.competencia)}</p>
+        <p>Cobranças · {mes}</p>
         <h1>{brl(resumo.aReceberCentavos)}</h1>
-        <p className="sub">a receber · {brl(resumo.recebidoCentavos)} já pagos de {brl(resumo.previstoCentavos)}</p>
+        <p className="sub">
+          a receber este mês · {brl(resumo.recebidoCentavos)} já recebidos de {brl(resumo.previstoCentavos)}
+        </p>
         <div className="hero-actions">
           <button className="copy" type="button" onClick={copyWhatsApp}>
-            Copiar resumo
+            Copiar cobrança
           </button>
         </div>
       </header>
 
       <div className="grid">
         <div className="metric">
-          <span>Previsto</span>
+          <span>Previsto no mês</span>
           <b>{brl(resumo.previstoCentavos)}</b>
         </div>
         <div className="metric">
-          <span>Recebido</span>
+          <span>Já recebido</span>
           <b>{brl(resumo.recebidoCentavos)}</b>
         </div>
         <div className="metric">
-          <span>Pendente</span>
+          <span>Em cobrança</span>
           <b>{brl(resumo.pendenteCentavos)}</b>
         </div>
-        <div className="metric">
+        <div className={`metric${resumo.atrasoCentavos > 0 ? " alert" : ""}`}>
           <span>Em atraso</span>
           <b>{brl(resumo.atrasoCentavos)}</b>
         </div>
@@ -256,50 +292,63 @@ export default function Page() {
       </div>
 
       <div className="bar" aria-hidden="true">
-        <i
-          style={{
-            width: `${pct}%`,
-            background: "var(--green)",
-          }}
-        />
+        <i style={{ width: `${pct}%`, background: "var(--green)" }} />
       </div>
       <p className="note">
-        {pct}% recebido · {abertos.length} {abertos.length === 1 ? "item em aberto" : "itens em aberto"}
+        {pct}% recebido · {abertos.length}{" "}
+        {abertos.length === 1 ? "cobrança em aberto" : "cobranças em aberto"}
       </p>
 
-      <nav className="tabs">
+      <nav className="tabs" aria-label="Seções do painel">
         <button className={tab === "receber" ? "active" : ""} onClick={() => setTab("receber")}>
-          A receber ({abertos.length})
+          Cobranças ({abertos.length})
         </button>
         <button className={tab === "lancamentos" ? "active" : ""} onClick={() => setTab("lancamentos")}>
-          Lançamentos
+          Clientes
         </button>
         <button className={tab === "resumo" ? "active" : ""} onClick={() => setTab("resumo")}>
-          Resumo
+          Fechamento
         </button>
       </nav>
 
       {tab === "receber" ? (
-        <section className="list">
+        <section>
           {abertos.length === 0 ? (
-            <p className="empty">Nada em aberto neste mês.</p>
+            <p className="empty">Nenhuma cobrança em aberto neste mês.</p>
           ) : (
-            abertos.map((item) => (
-              <article className="row" key={item.id}>
-                <div>
-                  <strong>
-                    {item.nome} <span className={`tag ${item.status}`}>{statusLabel(item.status)}</span>
-                  </strong>
-                  <small>
-                    {brl(item.valorCentavos)}
-                    {item.vencimento ? ` · vence ${formatVencimento(item.vencimento)}` : ""}
-                    {item.loteTitulo ? ` · ${item.loteTitulo}` : ""}
-                  </small>
+            cobrancasAgrupadas.map(([due, items]) => (
+              <div key={due}>
+                <h2 className="section-title">
+                  {due === "atraso"
+                    ? "Atrasadas"
+                    : due === "extras"
+                      ? "Serviços extras"
+                      : due === "sem-vencimento"
+                        ? "Sem vencimento"
+                        : isPendenciaAnterior(due, estado.competencia)
+                          ? `Pendência anterior ${formatVencimento(due)}`
+                          : `Vence ${formatVencimento(due)}`}
+                </h2>
+                <div className="list">
+                  {items.map((item) => (
+                    <article className="row" key={item.id}>
+                      <div>
+                        <strong>
+                          {item.nome} <span className={`tag ${item.status}`}>{statusLabel(item.status)}</span>
+                        </strong>
+                        <small>
+                          {brl(item.valorCentavos)}
+                          {item.vencimento ? ` · vence ${formatVencimento(item.vencimento)}` : ""}
+                          {item.loteTitulo ? ` · ${item.loteTitulo}` : ""}
+                        </small>
+                      </div>
+                      <button className="pay" disabled={busy} onClick={() => setStatus(item.id, "pago")}>
+                        Recebi
+                      </button>
+                    </article>
+                  ))}
                 </div>
-                <button className="pay" disabled={busy} onClick={() => setStatus(item.id, "pago")}>
-                  Pago
-                </button>
-              </article>
+              </div>
             ))
           )}
         </section>
@@ -312,7 +361,7 @@ export default function Page() {
               <h2 className="section-title">
                 {isPendenciaAnterior(due, estado.competencia)
                   ? `Pendência anterior ${formatVencimento(due)}`
-                  : `Vencimento ${formatVencimento(due)}`}
+                  : `Mensalidade ${formatVencimento(due)}`}
               </h2>
               <div className="list">
                 {items.map((item) => (
@@ -328,40 +377,44 @@ export default function Page() {
             </div>
           ))}
 
-          <h2 className="section-title">Serviços extras</h2>
-          <div className="list">
-            {extras.lotes.map((parts) => {
-              const head = parts[0];
-              const loteValor =
-                head.loteValorCentavos ?? parts.reduce((sum, part) => sum + part.valorCentavos, 0);
-              return (
-                <article className="lote" key={head.lote}>
-                  <div className="lote-head">
-                    <strong>{head.loteTitulo}</strong>
-                    <span>{brl(loteValor)}</span>
-                  </div>
-                  {parts.map((item) => (
-                    <LancamentoRow
-                      key={item.id}
-                      item={item}
-                      busy={busy}
-                      onPaid={() => setStatus(item.id, "pago")}
-                      onEdit={() => setEdit(item)}
-                    />
-                  ))}
-                </article>
-              );
-            })}
-            {extras.avulsos.map((item) => (
-              <LancamentoRow
-                key={item.id}
-                item={item}
-                busy={busy}
-                onPaid={() => setStatus(item.id, "pago")}
-                onEdit={() => setEdit(item)}
-              />
-            ))}
-          </div>
+          {extras.lotes.length > 0 || extras.avulsos.length > 0 ? (
+            <>
+              <h2 className="section-title">Serviços extras</h2>
+              <div className="list">
+                {extras.lotes.map((parts) => {
+                  const head = parts[0];
+                  const loteValor =
+                    head.loteValorCentavos ?? parts.reduce((sum, part) => sum + part.valorCentavos, 0);
+                  return (
+                    <article className="lote" key={head.lote}>
+                      <div className="lote-head">
+                        <strong>{head.loteTitulo}</strong>
+                        <span>{brl(loteValor)}</span>
+                      </div>
+                      {parts.map((item) => (
+                        <LancamentoRow
+                          key={item.id}
+                          item={item}
+                          busy={busy}
+                          onPaid={() => setStatus(item.id, "pago")}
+                          onEdit={() => setEdit(item)}
+                        />
+                      ))}
+                    </article>
+                  );
+                })}
+                {extras.avulsos.map((item) => (
+                  <LancamentoRow
+                    key={item.id}
+                    item={item}
+                    busy={busy}
+                    onPaid={() => setStatus(item.id, "pago")}
+                    onEdit={() => setEdit(item)}
+                  />
+                ))}
+              </div>
+            </>
+          ) : null}
 
           {novos.length > 0 ? (
             <>
@@ -386,7 +439,7 @@ export default function Page() {
         <section className="list">
           <article className="row">
             <div>
-              <strong>Fechamento geral</strong>
+              <strong>Fechamento de {mes}</strong>
               <small>
                 Previsto {brl(resumo.previstoCentavos)} · recebido {brl(resumo.recebidoCentavos)}
               </small>
@@ -394,9 +447,9 @@ export default function Page() {
           </article>
           <article className="row">
             <div>
-              <strong>A receber</strong>
+              <strong>Ainda a receber</strong>
               <small>
-                {brl(resumo.aReceberCentavos)} em aberto
+                {brl(resumo.aReceberCentavos)} em cobrança
                 {resumo.atrasoCentavos > 0 ? ` · ${brl(resumo.atrasoCentavos)} em atraso` : ""}
               </small>
             </div>
@@ -420,12 +473,7 @@ export default function Page() {
               Editar
             </button>
           </article>
-          <pre
-            className="empty"
-            style={{ whiteSpace: "pre-wrap", color: "var(--ink)", fontFamily: "inherit" }}
-          >
-            {estado.whatsapp}
-          </pre>
+          <pre className="empty whatsapp-preview">{estado.whatsapp}</pre>
         </section>
       ) : null}
 
@@ -441,7 +489,7 @@ export default function Page() {
             <h2>{edit.nome}</h2>
             <p className="note">{brl(edit.valorCentavos)}</p>
             <label>
-              Status
+              Status da cobrança
               <select
                 value={edit.status}
                 onChange={(e) => setEdit({ ...edit, status: e.target.value as Status })}
@@ -449,7 +497,7 @@ export default function Page() {
                 <option value="pago">Pago</option>
                 <option value="em_aberto">Em aberto</option>
                 <option value="pendente">Pendente</option>
-                <option value="atrasado">Atrasado</option>
+                <option value="atrasado">Em atraso</option>
               </select>
             </label>
             <button className="pay" disabled={busy} type="submit">
@@ -518,7 +566,7 @@ function LancamentoRow({
       </button>
       {item.status !== "pago" ? (
         <button className="pay" disabled={busy} onClick={onPaid}>
-          Pago
+          Recebi
         </button>
       ) : (
         <button className="ghost" type="button" onClick={onEdit}>

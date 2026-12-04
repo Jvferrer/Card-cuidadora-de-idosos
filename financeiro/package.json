@@ -1,11 +1,12 @@
 {
-  "name": "controle-financeiro-clientes",
+  "name": "finance-bivisoni",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "next dev --hostname 127.0.0.1 --port 3010",
     "build": "next build && node scripts/migrate.mjs",
-    "start": "next start --hostname 127.0.0.1 --port 3010"
+    "start": "next start --hostname 127.0.0.1 --port 3010",
+    "test": "tsx --test src/lib/format.test.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.3.14",

@@ -1,13 +1,14 @@
 :root {
-  --ink: #12241e;
-  --muted: #5d6f67;
-  --line: #d5e0d9;
-  --bg: #eef3f0;
-  --card: #ffffff;
-  --forest: #12352c;
-  --forest-2: #0d261f;
-  --gold: #d4b15a;
-  --green: #1f7a4d;
+  --ink: #1c1612;
+  --muted: #6f6458;
+  --line: #e4d8c8;
+  --bg: #f4eee4;
+  --card: #fffbf6;
+  --espresso: #2a211c;
+  --espresso-2: #1a1512;
+  --fawn: #e8c4a0;
+  --caramel: #c4924a;
+  --green: #2f7d4a;
   --green-bg: #e5f6ec;
   --yellow: #8a6a00;
   --yellow-bg: #fff3c4;
@@ -27,7 +28,7 @@ body {
   min-height: 100%;
   background: var(--bg);
   color: var(--ink);
-  font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
 }
 
 button,
@@ -47,16 +48,44 @@ button {
   padding: 16px 16px 96px;
 }
 
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.brand img {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: #f8efe4;
+  border: 1px solid var(--line);
+}
+
+.brand strong {
+  display: block;
+  font-size: 18px;
+  letter-spacing: -0.02em;
+}
+
+.brand small {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+}
+
 .hero {
-  background: var(--forest);
+  background: var(--espresso);
   color: #fff;
-  border-radius: 16px;
-  padding: 18px 16px;
+  border-radius: 20px;
+  padding: 20px 16px;
 }
 
 .hero p {
   margin: 0 0 6px;
-  color: var(--gold);
+  color: var(--fawn);
   font-size: 13px;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -64,13 +93,14 @@ button {
 
 .hero h1 {
   margin: 0;
-  font-size: 32px;
-  line-height: 1.1;
+  font-size: 34px;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
 }
 
 .hero .sub {
   margin-top: 8px;
-  color: #d5e8df;
+  color: #eadfd2;
   font-size: 15px;
   text-transform: none;
   letter-spacing: 0;
@@ -79,20 +109,20 @@ button {
 .hero-actions {
   display: flex;
   gap: 8px;
-  margin-top: 14px;
+  margin-top: 16px;
 }
 
 .hero-actions button {
   flex: 1;
   min-height: 44px;
   border: 0;
-  border-radius: 10px;
+  border-radius: 12px;
   padding: 10px 12px;
 }
 
 .copy {
-  background: var(--gold);
-  color: var(--forest-2);
+  background: var(--caramel);
+  color: var(--espresso-2);
   font-weight: 700;
 }
 
@@ -106,7 +136,7 @@ button {
 .metric {
   background: var(--card);
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: 14px;
   padding: 12px;
   min-width: 0;
   text-align: left;
@@ -127,10 +157,14 @@ button {
   word-break: break-word;
 }
 
+.metric.alert b {
+  color: var(--red);
+}
+
 .bar {
   display: flex;
-  height: 10px;
-  background: #e6e8ee;
+  height: 8px;
+  background: #e8ddd0;
   border-radius: 99px;
   overflow: hidden;
   margin: 8px 0 4px;
@@ -150,7 +184,7 @@ button {
 
 .tabs button {
   border: 1px solid var(--line);
-  background: #fff;
+  background: var(--card);
   border-radius: 999px;
   padding: 8px 6px;
   min-height: 40px;
@@ -159,9 +193,9 @@ button {
 }
 
 .tabs button.active {
-  background: var(--forest);
+  background: var(--espresso);
   color: #fff;
-  border-color: var(--forest);
+  border-color: var(--espresso);
 }
 
 .section-title {
@@ -179,9 +213,9 @@ button {
 }
 
 .row {
-  background: #fff;
+  background: var(--card);
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: 14px;
   padding: 12px;
   display: grid;
   grid-template-columns: 1fr auto;
@@ -198,9 +232,9 @@ button {
 }
 
 .lote {
-  background: #fff;
+  background: var(--card);
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: 14px;
   padding: 12px;
   display: flex;
   flex-direction: column;
@@ -253,7 +287,7 @@ button {
 }
 
 .ghost {
-  background: #fff;
+  background: var(--card);
   border: 1px solid var(--line);
   border-radius: 10px;
   padding: 10px 12px;
@@ -263,14 +297,14 @@ button {
 .sheet {
   position: fixed;
   inset: 0;
-  background: rgba(8, 20, 16, 0.45);
+  background: rgba(28, 22, 18, 0.45);
   display: flex;
   align-items: flex-end;
   z-index: 20;
 }
 
 .sheet form {
-  background: #fff;
+  background: var(--card);
   width: 100%;
   border-radius: 16px 16px 0 0;
   padding: 16px;
@@ -294,6 +328,7 @@ button {
   border: 1px solid var(--line);
   border-radius: 10px;
   padding: 12px;
+  background: #fff;
 }
 
 .gate {
@@ -306,13 +341,17 @@ button {
 
 .gate form {
   width: min(100%, 360px);
-  background: #fff;
-  border-radius: 16px;
-  padding: 20px;
+  background: var(--card);
+  border-radius: 20px;
+  padding: 24px 20px;
   display: flex;
   flex-direction: column;
   gap: 10px;
   border: 1px solid var(--line);
+}
+
+.gate .brand {
+  margin-bottom: 8px;
 }
 
 .gate h1 {
@@ -335,7 +374,7 @@ button {
   left: 16px;
   right: 16px;
   bottom: 16px;
-  background: var(--forest);
+  background: var(--espresso);
   color: #fff;
   padding: 12px;
   border-radius: 12px;
@@ -344,9 +383,16 @@ button {
 }
 
 .empty {
-  background: #fff;
+  background: var(--card);
   border: 1px dashed var(--line);
-  border-radius: 12px;
+  border-radius: 14px;
   padding: 16px;
   color: var(--muted);
+}
+
+.whatsapp-preview {
+  white-space: pre-wrap;
+  color: var(--ink);
+  font-family: inherit;
+  margin: 0;
 }
