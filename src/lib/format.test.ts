@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { copyrightNotice } from "./brand";
 import {
   type Lancamento,
   brl,
   computeResumo,
   formatCompetencia,
+  formatVencimento,
   formatWhatsApp,
+  headingMensalidade,
   isPendenciaAnterior,
   parseIsoDate,
   parseReais,
@@ -126,10 +129,57 @@ describe("texto de cobrança", () => {
     assert.match(text, /COBRANÇAS DE CLIENTES – DEZEMBRO\/2026/);
     assert.match(text, /PENDÊNCIA ANTERIOR/);
     assert.match(text, /EM ATRASO/);
+    assert.match(text, new RegExp(copyrightNotice().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
   });
 
   it("competência dezembro sai em minúsculas no painel", () => {
     assert.equal(formatCompetencia("2026-12"), "dezembro/2026");
     assert.equal(formatCompetencia("2026-12", "upper"), "DEZEMBRO/2026");
+  });
+
+  it("cliente sem vencimento não vira undefined/vencimento", () => {
+    assert.equal(headingMensalidade("sem-vencimento", "2026-12"), "Sem vencimento");
+    assert.equal(headingMensalidade("", "2026-12"), "Sem vencimento");
+    assert.equal(formatVencimento("sem-vencimento"), "");
+    assert.equal(headingMensalidade("2026-12-10", "2026-12"), "Mensalidade 10/12");
+  });
+
+  it("observação de extra avulso entra no WhatsApp e o lote soma as parcelas", () => {
+    const lancamentos = [
+      item({
+        id: "gi-1",
+        nome: "Gi",
+        valorCentavos: 12000,
+        status: "pendente",
+        grupo: "extra",
+        lote: "gi-mei",
+        loteTitulo: "MEI Gi",
+        loteValorCentavos: 20000,
+      }),
+      item({
+        id: "gi-2",
+        nome: "Gi",
+        valorCentavos: 10000,
+        status: "pago",
+        grupo: "extra",
+        lote: "gi-mei",
+        loteTitulo: "MEI Gi",
+        loteValorCentavos: 20000,
+      }),
+      item({
+        id: "avulso",
+        nome: "Ronaldo",
+        valorCentavos: 5000,
+        status: "em_aberto",
+        grupo: "extra",
+        loteTitulo: "regularização",
+      }),
+    ];
+    const text = formatWhatsApp("2026-12", lancamentos, computeResumo(lancamentos), {
+      saldoCentavos: 0,
+      negativoCentavos: 0,
+    });
+    assert.match(text, /MEI Gi — R\$\s*220,00/);
+    assert.match(text, /Ronaldo · regularização/);
   });
 });

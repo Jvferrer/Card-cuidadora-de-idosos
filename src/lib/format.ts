@@ -1,3 +1,5 @@
+import { BRAND, copyrightNotice } from "./brand";
+
 export type Status = "pago" | "em_aberto" | "pendente" | "atrasado";
 export type Grupo = "mensalidade" | "extra" | "novo";
 
@@ -126,7 +128,14 @@ function formatDayMonth(isoDate: string): string {
 }
 
 function lineFor(item: Lancamento): string {
-  return `${STATUS_MARK[item.status]} ${item.nome} — ${brl(item.valorCentavos)} — ${STATUS_LABEL[item.status]}`;
+  const note = item.loteTitulo && !item.lote ? ` · ${item.loteTitulo}` : "";
+  return `${STATUS_MARK[item.status]} ${item.nome}${note} — ${brl(item.valorCentavos)} — ${STATUS_LABEL[item.status]}`;
+}
+
+export function headingMensalidade(due: string, competencia: string): string {
+  if (!due || due === "sem-vencimento") return "Sem vencimento";
+  if (isPendenciaAnterior(due, competencia)) return `Pendência anterior ${formatVencimento(due)}`;
+  return `Mensalidade ${formatVencimento(due)}`;
 }
 
 export function formatCompetencia(competencia: string, casing: "lower" | "upper" = "lower"): string {
@@ -149,7 +158,7 @@ export function formatWhatsApp(
   const monthLabel = formatCompetencia(competencia, "upper");
   const divider = "━━━━━━━━━━━━━━━";
   const lines: string[] = [
-    "Finance Bivisoni",
+    BRAND.name,
     `💰 COBRANÇAS DE CLIENTES – ${monthLabel}`,
     "",
     divider,
@@ -187,11 +196,8 @@ export function formatWhatsApp(
         seenLotes.add(item.lote);
         const parts = extras.filter((extra) => extra.lote === item.lote);
         const titulo = item.loteTitulo || item.nome;
-        if (item.loteValorCentavos != null) {
-          lines.push(`📌 ${titulo} — ${brl(item.loteValorCentavos)}`, "");
-        } else {
-          lines.push(`📌 ${titulo}`, "");
-        }
+        const loteValor = parts.reduce((sum, part) => sum + part.valorCentavos, 0);
+        lines.push(`📌 ${titulo} — ${brl(loteValor)}`, "");
         for (const part of parts) lines.push(lineFor(part));
         lines.push("");
       } else {
@@ -235,6 +241,8 @@ export function formatWhatsApp(
     `💵 Total a receber: ${brl(resumo.aReceberCentavos)}`,
     `🏦 Saldo da caixinha: ${brl(caixinha.saldoCentavos)}`,
     `📉 Saldo negativo atual: ${brl(caixinha.negativoCentavos)}`,
+    "",
+    copyrightNotice(),
   );
 
   return lines.join("\n");
@@ -245,6 +253,6 @@ export function statusLabel(status: Status): string {
 }
 
 export function formatVencimento(isoDate: string | null): string {
-  if (!isoDate) return "";
+  if (!isoDate || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return "";
   return formatDayMonth(isoDate);
 }

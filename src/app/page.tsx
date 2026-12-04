@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
+import { BRAND, copyrightNotice } from "@/lib/brand";
 import {
   type Caixinha,
   type Grupo,
@@ -10,6 +11,7 @@ import {
   brl,
   formatCompetencia,
   formatVencimento,
+  headingMensalidade,
   isPendenciaAnterior,
   statusLabel,
 } from "@/lib/format";
@@ -65,10 +67,10 @@ function reaisInput(centavos: number): string {
 function Brand({ onLogout }: { onLogout?: () => void }) {
   return (
     <div className="brand">
-      <img src="/logo-bivisoni.jpg" alt="Dois pugs, símbolo da Finance Bivisoni" width={52} height={52} />
+      <img src="/logo-bivisoni.jpg" alt={`Dois pugs, símbolo da ${BRAND.name}`} width={52} height={52} />
       <div className="brand-copy">
-        <strong>Finance Bivisoni</strong>
-        <small>Cobranças e recebimentos</small>
+        <strong>{BRAND.name}</strong>
+        <small>{BRAND.tagline}</small>
       </div>
       {onLogout ? (
         <button className="ghost sair" type="button" onClick={onLogout}>
@@ -359,6 +361,7 @@ export default function Page() {
             {loggingIn ? "Entrando…" : "Entrar"}
           </button>
         </form>
+        <p className="legal">{copyrightNotice()}</p>
       </div>
     );
   }
@@ -368,6 +371,7 @@ export default function Page() {
       <div className="app">
         <Brand onLogout={needsCode ? logout : undefined} />
         <p className="note">Carregando as cobranças…</p>
+        <p className="legal">{copyrightNotice()}</p>
       </div>
     );
   }
@@ -550,11 +554,7 @@ export default function Page() {
         <section>
           {gruposMensalidade.map(([due, items]) => (
             <div key={due}>
-              <h2 className="section-title">
-                {isPendenciaAnterior(due, estado.competencia)
-                  ? `Pendência anterior ${formatVencimento(due)}`
-                  : `Mensalidade ${formatVencimento(due)}`}
-              </h2>
+              <h2 className="section-title">{headingMensalidade(due, estado.competencia)}</h2>
               <div className="list">
                 {items.map((item) => (
                   <LancamentoRow
@@ -578,8 +578,7 @@ export default function Page() {
               <div className="list">
                 {extras.lotes.map((parts) => {
                   const head = parts[0];
-                  const loteValor =
-                    head.loteValorCentavos ?? parts.reduce((sum, part) => sum + part.valorCentavos, 0);
+                  const loteValor = parts.reduce((sum, part) => sum + part.valorCentavos, 0);
                   return (
                     <article className="lote" key={head.lote}>
                       <div className="lote-head">
@@ -593,9 +592,9 @@ export default function Page() {
                           busy={busy}
                           onPaid={() => setStatus(item.id, "pago")}
                           onEdit={() => {
-                      setEdit(item);
-                      setDraft(draftFrom(item));
-                    }}
+                            setEdit(item);
+                            setDraft(draftFrom(item));
+                          }}
                         />
                       ))}
                     </article>
@@ -733,6 +732,7 @@ export default function Page() {
       ) : null}
 
       {toast ? <p className="toast">{toast}</p> : null}
+      <p className="legal">{copyrightNotice()}</p>
     </div>
   );
 }
@@ -750,7 +750,7 @@ function LancamentoRow({
 }) {
   return (
     <article className="row">
-      <button type="button" onClick={onEdit} style={{ background: "none", border: 0, padding: 0, textAlign: "left" }}>
+      <button type="button" className="row-main" onClick={onEdit}>
         <strong>
           {item.nome} <span className={`tag ${item.status}`}>{statusLabel(item.status)}</span>
         </strong>

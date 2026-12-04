@@ -4,6 +4,8 @@ Painel de cobranças e recebimentos mensais de clientes. Marca quem pagou, o que
 
 Este repositório contém só este app.
 
+© 2026 João Vitor Ferrer. Todos os direitos reservados.
+
 ```bash
 npm install
 npm run dev
