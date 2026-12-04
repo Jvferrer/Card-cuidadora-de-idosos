@@ -1,0 +1,126 @@
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import { resetSessions } from "../../../lib/auth";
+import { resetLoginAttempts } from "../../../lib/rate-limit";
+import { DELETE, GET, POST } from "./route";
+
+const originalCode = process.env.FINANCEIRO_ACCESS_CODE;
+const originalEnv = process.env.NODE_ENV;
+
+beforeEach(() => {
+  process.env.FINANCEIRO_ACCESS_CODE = "casa-bivisoni";
+  process.env.NODE_ENV = "development";
+  resetLoginAttempts();
+  resetSessions();
+});
+
+afterEach(() => {
+  if (originalCode === undefined) delete process.env.FINANCEIRO_ACCESS_CODE;
+  else process.env.FINANCEIRO_ACCESS_CODE = originalCode;
+  process.env.NODE_ENV = originalEnv;
+  resetLoginAttempts();
+  resetSessions();
+});
+
+describe("POST /api/login — partição de equivalência", () => {
+  it("código certo devolve cookie", async () => {
+    const res = await POST(
+      new Request("http://local/api/login", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ code: "casa-bivisoni" }),
+      }),
+    );
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get("set-cookie") ?? "", /financeiro_ok=/);
+  });
+
+  it("código com espaço nas pontas ainda entra", async () => {
+    const res = await POST(
+      new Request("http://local/api/login", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ code: "  casa-bivisoni  " }),
+      }),
+    );
+    assert.equal(res.status, 200);
+  });
+
+  it("vazio, curto e errado saem 401", async () => {
+    for (const code of ["", "x", "casa-errada"]) {
+      const res = await POST(
+        new Request("http://local/api/login", {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-forwarded-for": "9.9.9.9" },
+          body: JSON.stringify({ code }),
+        }),
+      );
+      assert.equal(res.status, 401, `esperado 401 para "${code}"`);
+    }
+  });
+});
+
+describe("POST /api/login — valor-limite de tentativas", () => {
+  it("a 5ª falha devolve 429 mesmo com IP diferente", async () => {
+    for (let i = 1; i <= 4; i += 1) {
+      const res = await POST(
+        new Request("http://local/api/login", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-forwarded-for": `203.0.113.${i}`,
+            "x-real-ip": `198.51.100.${i}`,
+          },
+          body: JSON.stringify({ code: "errado" }),
+        }),
+      );
+      assert.equal(res.status, 401, `falha ${i} deveria ser 401`);
+    }
+    const locked = await POST(
+      new Request("http://local/api/login", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-real-ip": "192.0.2.1",
+        },
+        body: JSON.stringify({ code: "errado" }),
+      }),
+    );
+    assert.equal(locked.status, 429);
+    const still = await POST(
+      new Request("http://local/api/login", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-real-ip": "192.0.2.99" },
+        body: JSON.stringify({ code: "casa-bivisoni" }),
+      }),
+    );
+    assert.equal(still.status, 429);
+  });
+});
+
+describe("GET e DELETE /api/login — transição de estado", () => {
+  it("sai e a sessão deixa de valer", async () => {
+    const login = await POST(
+      new Request("http://local/api/login", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ code: "casa-bivisoni" }),
+      }),
+    );
+    const cookie = (login.headers.get("set-cookie") ?? "").split(";")[0];
+    const inside = await GET(new Request("http://local/api/login", { headers: { cookie } }));
+    assert.equal((await inside.json()).ok, true);
+
+    const out = await DELETE(new Request("http://local/api/login", { method: "DELETE", headers: { cookie } }));
+    assert.equal(out.status, 200);
+    assert.match(out.headers.get("set-cookie") ?? "", /Max-Age=0/);
+
+    const reused = await GET(new Request("http://local/api/login", { headers: { cookie } }));
+    assert.equal((await reused.json()).ok, false);
+
+    const after = await GET(new Request("http://local/api/login"));
+    const body = await after.json();
+    assert.equal(body.ok, false);
+    assert.equal(body.needsCode, true);
+  });
+});
