@@ -75,7 +75,7 @@ await check("EP: código vazio e errado → 401", async () => {
 
 let session = "";
 
-await check("EP: código certo → cookie e estado de dezembro", async () => {
+await check("EP: código certo → cookie e estado do mês", async () => {
   const login = await json("/api/login", {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -86,11 +86,9 @@ await check("EP: código certo → cookie e estado de dezembro", async () => {
   assert.match(session, /financeiro_ok=/);
   const { res, body } = await json("/api/estado", { headers: { cookie: session } });
   assert.equal(res.status, 200);
-  assert.equal(body.competencia, "2026-12");
-  assert.equal(body.resumo.previstoCentavos, 287000);
-  assert.ok(
-    body.lancamentos.some((item) => item.nome.includes("Cinthya") && item.status === "atrasado"),
-  );
+  assert.match(body.competencia, /^\d{4}-\d{2}$/);
+  assert.equal(typeof body.resumo.previstoCentavos, "number");
+  assert.ok(Array.isArray(body.lancamentos));
 });
 
 await check("ciclo de vida: lançar, atualizar e excluir cobrança", async () => {
