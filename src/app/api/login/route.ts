@@ -1,5 +1,18 @@
-import { timingSafeEqual } from "node:crypto";
-import { accessCode, isAuthorized, isOpenAccess, loginCookie, unauthorized } from "@/lib/auth";
+import {
+  accessCode,
+  codesEqual,
+  isAuthorized,
+  isOpenAccess,
+  loginCookie,
+  logoutCookie,
+  unauthorized,
+} from "@/lib/auth";
+import {
+  isLoginBlocked,
+  loginClientKey,
+  registerLoginFailure,
+  registerLoginSuccess,
+} from "@/lib/rate-limit";
 
 export async function GET(request: Request) {
   return Response.json(
@@ -14,18 +27,60 @@ export async function POST(request: Request) {
     if (!isOpenAccess()) return unauthorized();
     return Response.json({ ok: true }, { headers: { "cache-control": "private, no-store" } });
   }
+
+  const key = loginClientKey(request);
+  const blocked = isLoginBlocked(key);
+  if (blocked.blocked) {
+    return Response.json(
+      { error: "too_many_attempts", retryAfterSec: blocked.retryAfterSec },
+      {
+        status: 429,
+        headers: {
+          "cache-control": "private, no-store",
+          "retry-after": String(blocked.retryAfterSec),
+        },
+      },
+    );
+  }
+
   const body = (await request.json().catch(() => null)) as { code?: string } | null;
-  const got = String(body?.code ?? "");
-  const a = Buffer.from(got);
-  const b = Buffer.from(expected);
-  const valid = a.length === b.length && timingSafeEqual(a, b);
-  if (!valid) return unauthorized();
+  const got = String(body?.code ?? "").trim();
+  if (!codesEqual(got, expected)) {
+    const fail = registerLoginFailure(key);
+    if (fail.blocked) {
+      return Response.json(
+        { error: "too_many_attempts", retryAfterSec: fail.retryAfterSec },
+        {
+          status: 429,
+          headers: {
+            "cache-control": "private, no-store",
+            "retry-after": String(fail.retryAfterSec),
+          },
+        },
+      );
+    }
+    return unauthorized();
+  }
+
+  registerLoginSuccess(key);
   return Response.json(
     { ok: true },
     {
       headers: {
         "cache-control": "private, no-store",
         "set-cookie": loginCookie(expected),
+      },
+    },
+  );
+}
+
+export async function DELETE() {
+  return Response.json(
+    { ok: true, needsCode: !isOpenAccess() },
+    {
+      headers: {
+        "cache-control": "private, no-store",
+        "set-cookie": logoutCookie(),
       },
     },
   );

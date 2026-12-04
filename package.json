@@ -6,7 +6,8 @@
     "dev": "next dev --hostname 127.0.0.1 --port 3010",
     "build": "next build && node scripts/migrate.mjs",
     "start": "next start --hostname 127.0.0.1 --port 3010",
-    "test": "tsx --test src/lib/format.test.ts"
+    "test": "tsx --test src/lib/format.test.ts src/lib/auth.test.ts src/app/api/login/login.test.ts",
+    "test:e2e": "node scripts/e2e-istqb.mjs"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.3.14",

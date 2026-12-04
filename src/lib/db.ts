@@ -4,7 +4,8 @@ import { PGlite } from "@electric-sql/pglite";
 import pg from "pg";
 
 const databaseUrl = process.env.DATABASE_URL?.trim() ?? "";
-const localDir = path.join(process.cwd(), ".data", "pglite");
+const localDir =
+  process.env.PGLITE_DIR?.trim() || path.join(process.cwd(), ".data", "pglite");
 let pool: pg.Pool | undefined;
 let local: Promise<PGlite> | undefined;
 let postgresReady: Promise<void> | undefined;

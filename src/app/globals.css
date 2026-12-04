@@ -55,6 +55,16 @@ button {
   margin-bottom: 14px;
 }
 
+.brand-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.sair {
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
 .brand img {
   width: 52px;
   height: 52px;
@@ -430,6 +440,22 @@ button {
 .gate h1 {
   margin: 0;
   font-size: 24px;
+}
+
+.gate input {
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px 14px;
+  background: #fff;
+  color: var(--ink);
+  outline: none;
+}
+
+.gate input:focus {
+  border-color: var(--caramel);
+  box-shadow: 0 0 0 3px rgba(196, 146, 74, 0.22);
 }
 
 .error {

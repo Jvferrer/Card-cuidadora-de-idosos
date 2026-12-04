@@ -62,14 +62,19 @@ function reaisInput(centavos: number): string {
   });
 }
 
-function Brand() {
+function Brand({ onLogout }: { onLogout?: () => void }) {
   return (
     <div className="brand">
       <img src="/logo-bivisoni.jpg" alt="Dois pugs, símbolo da Finance Bivisoni" width={52} height={52} />
-      <div>
+      <div className="brand-copy">
         <strong>Finance Bivisoni</strong>
         <small>Cobranças e recebimentos</small>
       </div>
+      {onLogout ? (
+        <button className="ghost sair" type="button" onClick={onLogout}>
+          Sair
+        </button>
+      ) : null}
     </div>
   );
 }
@@ -88,12 +93,20 @@ export default function Page() {
   const [caixaOpen, setCaixaOpen] = useState(false);
   const [saldoDraft, setSaldoDraft] = useState("");
   const [negativoDraft, setNegativoDraft] = useState("");
+  const [loggingIn, setLoggingIn] = useState(false);
+
+  function sessionLost() {
+    setNeedsCode(true);
+    setAuthed(false);
+    setEstado(null);
+    setEdit(null);
+    setCaixaOpen(false);
+  }
 
   async function load() {
-    const res = await fetch("/api/estado");
+    const res = await fetch("/api/estado", { credentials: "same-origin" });
     if (res.status === 401) {
-      setNeedsCode(true);
-      setAuthed(false);
+      sessionLost();
       return;
     }
     setAuthed(true);
@@ -101,7 +114,7 @@ export default function Page() {
   }
 
   useEffect(() => {
-    fetch("/api/login")
+    fetch("/api/login", { credentials: "same-origin" })
       .then((r) => r.json())
       .then((s: { ok: boolean; needsCode: boolean }) => {
         setNeedsCode(s.needsCode);
@@ -116,27 +129,58 @@ export default function Page() {
   async function login(event: FormEvent) {
     event.preventDefault();
     setLoginError("");
+    if (!code.trim()) {
+      setLoginError("Informe o código.");
+      return;
+    }
+    setLoggingIn(true);
     const res = await fetch("/api/login", {
       method: "POST",
+      credentials: "same-origin",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ code }),
     });
+    setLoggingIn(false);
+    if (res.status === 429) {
+      setLoginError("Muitas tentativas. Espere alguns minutos e tente de novo.");
+      return;
+    }
     if (!res.ok) {
       setLoginError("Código incorreto.");
       return;
     }
+    setCode("");
     setAuthed(true);
     await load();
+  }
+
+  async function logout() {
+    await fetch("/api/login", { method: "DELETE", credentials: "same-origin" });
+    setEstado(null);
+    setAuthed(false);
+    setCode("");
+    setLoginError("");
+    setTab("receber");
+    setEdit(null);
+    const status = (await fetch("/api/login", { credentials: "same-origin" }).then((r) => r.json())) as {
+      needsCode: boolean;
+    };
+    setNeedsCode(status.needsCode);
   }
 
   async function setStatus(id: string, status: Status) {
     setBusy(true);
     const res = await fetch(`/api/lancamentos/${id}`, {
       method: "PATCH",
+      credentials: "same-origin",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ status }),
     });
     setBusy(false);
+    if (res.status === 401) {
+      sessionLost();
+      return;
+    }
     if (!res.ok) return;
     setEdit(null);
     setToast(status === "pago" ? "Recebimento marcado" : "Cobrança atualizada");
@@ -156,10 +200,15 @@ export default function Page() {
     };
     const res = await fetch(id ? `/api/lancamentos/${id}` : "/api/lancamentos", {
       method: id ? "PATCH" : "POST",
+      credentials: "same-origin",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(payload),
     });
     setBusy(false);
+    if (res.status === 401) {
+      sessionLost();
+      return;
+    }
     if (!res.ok) {
       setToast("Não foi possível salvar a cobrança");
       return;
@@ -173,8 +222,12 @@ export default function Page() {
 
   async function removeLancamento(id: string) {
     setBusy(true);
-    const res = await fetch(`/api/lancamentos/${id}`, { method: "DELETE" });
+    const res = await fetch(`/api/lancamentos/${id}`, { method: "DELETE", credentials: "same-origin" });
     setBusy(false);
+    if (res.status === 401) {
+      sessionLost();
+      return;
+    }
     if (!res.ok) {
       setToast("Não foi possível excluir");
       return;
@@ -189,10 +242,15 @@ export default function Page() {
     setBusy(true);
     const res = await fetch("/api/caixinha", {
       method: "PATCH",
+      credentials: "same-origin",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ saldo: saldoDraft, negativo: negativoDraft }),
     });
     setBusy(false);
+    if (res.status === 401) {
+      sessionLost();
+      return;
+    }
     if (!res.ok) {
       setToast("Não foi possível salvar a caixinha");
       return;
@@ -285,18 +343,20 @@ export default function Page() {
         <form onSubmit={login}>
           <Brand />
           <h1>Entrar</h1>
-          <p className="note">Digite o código para ver as cobranças do mês.</p>
+          <p className="note">Quem tiver o código entra — você e quem você compartilhar. O código é o mesmo para os dois.</p>
           <input
             value={code}
             onChange={(e) => setCode(e.target.value)}
             type="password"
             autoComplete="current-password"
+            autoFocus
             placeholder="Código de acesso"
             aria-label="Código de acesso"
+            aria-invalid={loginError ? true : undefined}
           />
           {loginError ? <p className="error">{loginError}</p> : null}
-          <button className="pay" type="submit">
-            Entrar
+          <button className="pay" type="submit" disabled={loggingIn}>
+            {loggingIn ? "Entrando…" : "Entrar"}
           </button>
         </form>
       </div>
@@ -306,7 +366,7 @@ export default function Page() {
   if (!estado) {
     return (
       <div className="app">
-        <Brand />
+        <Brand onLogout={needsCode ? logout : undefined} />
         <p className="note">Carregando as cobranças…</p>
       </div>
     );
@@ -320,7 +380,7 @@ export default function Page() {
 
   return (
     <div className="app">
-      <Brand />
+      <Brand onLogout={needsCode ? logout : undefined} />
       <header className="hero">
         <p>Cobranças · {mes}</p>
         <h1>{brl(resumo.aReceberCentavos)}</h1>
