@@ -1,4 +1,3 @@
-import seed from "../../data/seed.json";
 import { sql } from "./db";
 import {
   type Caixinha,
@@ -15,7 +14,11 @@ import {
 const LANCAMENTO_SELECT = `id, nome, valor_centavos, status, grupo, vencimento, lote, lote_titulo, lote_valor_centavos, ordem`;
 
 const STATUSES: Status[] = ["pago", "em_aberto", "pendente", "atrasado"];
-const seedData = seed as SeedFile;
+const seedData: SeedFile = {
+  competencia: "2026-12",
+  caixinha: { saldoCentavos: 0, negativoCentavos: 0 },
+  lancamentos: [],
+};
 
 type SeedLancamento = {
   id: string;

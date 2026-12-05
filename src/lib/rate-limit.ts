@@ -1,47 +1,80 @@
+import { sql } from "./db";
+
 const MAX_FAILS = 5;
 const LOCK_MS = 15 * 60 * 1000;
-const GLOBAL_KEY = "login";
 
-type Bucket = { fails: number; blockedUntil: number };
+type AttemptResult = { blocked: boolean; retryAfterSec: number };
 
-const globalStore = globalThis as typeof globalThis & { __loginBuckets?: Map<string, Bucket> };
+type AttemptRow = {
+  fails: number | string;
+  blocked_until: string | Date | null;
+};
 
-function buckets(): Map<string, Bucket> {
-  globalStore.__loginBuckets ??= new Map<string, Bucket>();
-  return globalStore.__loginBuckets;
+export function clientIp(request: Request): string {
+  const real = request.headers.get("x-real-ip")?.split(",")[0]?.trim() ?? "";
+  const hops = (request.headers.get("x-forwarded-for") ?? "")
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean);
+  const candidate = real || hops.at(-1) || "";
+  if (!/^[0-9a-fA-F:.]+$/.test(candidate) || candidate.length > 64) return "unknown";
+  return candidate;
 }
 
-export function isLoginBlocked(now = Date.now()): { blocked: boolean; retryAfterSec: number } {
-  const bucket = buckets().get(GLOBAL_KEY);
-  if (!bucket || bucket.blockedUntil <= now) {
-    if (bucket && bucket.blockedUntil <= now && bucket.fails >= MAX_FAILS) {
-      buckets().delete(GLOBAL_KEY);
+function retryAfter(until: number, now: number): number {
+  return Math.max(1, Math.ceil((until - now) / 1000));
+}
+
+async function readAttempt(ip: string): Promise<{ fails: number; blockedUntil: number }> {
+  const [row] = await sql<AttemptRow>(
+    `select fails, blocked_until from login_attempts where ip = $1`,
+    [ip],
+  );
+  if (!row) return { fails: 0, blockedUntil: 0 };
+  const blockedUntil = row.blocked_until == null ? 0 : new Date(row.blocked_until).getTime();
+  return { fails: Number(row.fails) || 0, blockedUntil: Number.isNaN(blockedUntil) ? 0 : blockedUntil };
+}
+
+async function writeAttempt(ip: string, fails: number, blockedUntil: number | null): Promise<void> {
+  await sql(
+    `insert into login_attempts (ip, fails, blocked_until)
+     values ($1, $2, $3)
+     on conflict (ip) do update set fails = excluded.fails, blocked_until = excluded.blocked_until`,
+    [ip, fails, blockedUntil == null ? null : new Date(blockedUntil).toISOString()],
+  );
+}
+
+export async function isLoginBlocked(ip: string, now = Date.now()): Promise<AttemptResult> {
+  const current = await readAttempt(ip);
+  if (current.blockedUntil <= now) {
+    if (current.blockedUntil > 0 && current.fails >= MAX_FAILS) {
+      await sql(`delete from login_attempts where ip = $1`, [ip]);
     }
     return { blocked: false, retryAfterSec: 0 };
   }
-  return { blocked: true, retryAfterSec: Math.max(1, Math.ceil((bucket.blockedUntil - now) / 1000)) };
+  return { blocked: true, retryAfterSec: retryAfter(current.blockedUntil, now) };
 }
 
-export function registerLoginFailure(now = Date.now()): { blocked: boolean; retryAfterSec: number } {
-  const current = buckets().get(GLOBAL_KEY) ?? { fails: 0, blockedUntil: 0 };
+export async function registerLoginFailure(ip: string, now = Date.now()): Promise<AttemptResult> {
+  const current = await readAttempt(ip);
   if (current.blockedUntil > now) {
-    return { blocked: true, retryAfterSec: Math.max(1, Math.ceil((current.blockedUntil - now) / 1000)) };
+    return { blocked: true, retryAfterSec: retryAfter(current.blockedUntil, now) };
   }
-  const fails = current.fails + 1;
-  const blockedUntil = fails >= MAX_FAILS ? now + LOCK_MS : 0;
-  buckets().set(GLOBAL_KEY, { fails, blockedUntil });
+  const fails = (current.blockedUntil > 0 ? 0 : current.fails) + 1;
+  const blockedUntil = fails >= MAX_FAILS ? now + LOCK_MS : null;
+  await writeAttempt(ip, fails, blockedUntil);
   return {
-    blocked: fails >= MAX_FAILS,
-    retryAfterSec: blockedUntil ? Math.ceil(LOCK_MS / 1000) : 0,
+    blocked: blockedUntil != null,
+    retryAfterSec: blockedUntil == null ? 0 : Math.ceil(LOCK_MS / 1000),
   };
 }
 
-export function registerLoginSuccess(): void {
-  buckets().delete(GLOBAL_KEY);
+export async function registerLoginSuccess(ip: string): Promise<void> {
+  await sql(`delete from login_attempts where ip = $1`, [ip]);
 }
 
-export function resetLoginAttempts(): void {
-  buckets().clear();
+export async function resetLoginAttempts(): Promise<void> {
+  await sql(`delete from login_attempts`);
 }
 
 export const LOGIN_MAX_FAILS = MAX_FAILS;

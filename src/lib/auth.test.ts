@@ -23,11 +23,11 @@ import {
 const originalCode = process.env.FINANCEIRO_ACCESS_CODE;
 const originalEnv = process.env.NODE_ENV;
 
-afterEach(() => {
+afterEach(async () => {
   if (originalCode === undefined) delete process.env.FINANCEIRO_ACCESS_CODE;
   else process.env.FINANCEIRO_ACCESS_CODE = originalCode;
   process.env.NODE_ENV = originalEnv;
-  resetLoginAttempts();
+  await resetLoginAttempts();
   resetSessions();
 });
 
@@ -113,19 +113,22 @@ describe("sessão — transição entrar/sair", () => {
 });
 
 describe("limite de tentativas — valor-limite", () => {
-  it("4 falhas ainda deixam tentar; a 5ª bloqueia no global", () => {
+  it("4 falhas ainda deixam tentar; a 5ª bloqueia só aquele IP", async () => {
+    const ip = "203.0.113.10";
     for (let i = 1; i < LOGIN_MAX_FAILS; i += 1) {
-      const result = registerLoginFailure();
+      const result = await registerLoginFailure(ip);
       assert.equal(result.blocked, false, `falha ${i} não deveria bloquear`);
     }
-    const last = registerLoginFailure();
+    const last = await registerLoginFailure(ip);
     assert.equal(last.blocked, true);
-    assert.equal(isLoginBlocked().blocked, true);
+    assert.equal((await isLoginBlocked(ip)).blocked, true);
+    assert.equal((await isLoginBlocked("203.0.113.11")).blocked, false);
   });
 
-  it("acerto limpa o contador", () => {
-    registerLoginFailure();
-    registerLoginSuccess();
-    assert.equal(isLoginBlocked().blocked, false);
+  it("acerto limpa o contador daquele IP", async () => {
+    const ip = "203.0.113.12";
+    await registerLoginFailure(ip);
+    await registerLoginSuccess(ip);
+    assert.equal((await isLoginBlocked(ip)).blocked, false);
   });
 });

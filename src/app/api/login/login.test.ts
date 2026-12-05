@@ -7,18 +7,18 @@ import { DELETE, GET, POST } from "./route";
 const originalCode = process.env.FINANCEIRO_ACCESS_CODE;
 const originalEnv = process.env.NODE_ENV;
 
-beforeEach(() => {
-  process.env.FINANCEIRO_ACCESS_CODE = "casa-bivisoni";
+beforeEach(async () => {
+  process.env.FINANCEIRO_ACCESS_CODE = "codigo-de-teste";
   process.env.NODE_ENV = "development";
-  resetLoginAttempts();
+  await resetLoginAttempts();
   resetSessions();
 });
 
-afterEach(() => {
+afterEach(async () => {
   if (originalCode === undefined) delete process.env.FINANCEIRO_ACCESS_CODE;
   else process.env.FINANCEIRO_ACCESS_CODE = originalCode;
   process.env.NODE_ENV = originalEnv;
-  resetLoginAttempts();
+  await resetLoginAttempts();
   resetSessions();
 });
 
@@ -28,7 +28,7 @@ describe("POST /api/login — partição de equivalência", () => {
       new Request("http://local/api/login", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ code: "casa-bivisoni" }),
+        body: JSON.stringify({ code: "codigo-de-teste" }),
       }),
     );
     assert.equal(res.status, 200);
@@ -40,7 +40,7 @@ describe("POST /api/login — partição de equivalência", () => {
       new Request("http://local/api/login", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ code: "  casa-bivisoni  " }),
+        body: JSON.stringify({ code: "  codigo-de-teste  " }),
       }),
     );
     assert.equal(res.status, 200);
@@ -61,15 +61,14 @@ describe("POST /api/login — partição de equivalência", () => {
 });
 
 describe("POST /api/login — valor-limite de tentativas", () => {
-  it("a 5ª falha devolve 429 mesmo com IP diferente", async () => {
+  it("a 5ª falha bloqueia só o IP que errou", async () => {
     for (let i = 1; i <= 4; i += 1) {
       const res = await POST(
         new Request("http://local/api/login", {
           method: "POST",
           headers: {
             "content-type": "application/json",
-            "x-forwarded-for": `203.0.113.${i}`,
-            "x-real-ip": `198.51.100.${i}`,
+            "x-real-ip": "203.0.113.10",
           },
           body: JSON.stringify({ code: "errado" }),
         }),
@@ -81,20 +80,20 @@ describe("POST /api/login — valor-limite de tentativas", () => {
         method: "POST",
         headers: {
           "content-type": "application/json",
-          "x-real-ip": "192.0.2.1",
+          "x-real-ip": "203.0.113.10",
         },
         body: JSON.stringify({ code: "errado" }),
       }),
     );
     assert.equal(locked.status, 429);
-    const still = await POST(
+    const other = await POST(
       new Request("http://local/api/login", {
         method: "POST",
-        headers: { "content-type": "application/json", "x-real-ip": "192.0.2.99" },
-        body: JSON.stringify({ code: "casa-bivisoni" }),
+        headers: { "content-type": "application/json", "x-real-ip": "203.0.113.99" },
+        body: JSON.stringify({ code: "codigo-de-teste" }),
       }),
     );
-    assert.equal(still.status, 429);
+    assert.equal(other.status, 200);
   });
 });
 
@@ -104,7 +103,7 @@ describe("GET e DELETE /api/login — transição de estado", () => {
       new Request("http://local/api/login", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ code: "casa-bivisoni" }),
+        body: JSON.stringify({ code: "codigo-de-teste" }),
       }),
     );
     const cookie = (login.headers.get("set-cookie") ?? "").split(";")[0];
