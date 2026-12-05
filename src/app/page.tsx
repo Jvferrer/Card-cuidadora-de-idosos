@@ -110,6 +110,7 @@ export default function Page() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [busca, setBusca] = useState("");
   const [undo, setUndo] = useState<{ id: string; status: Status } | null>(null);
+  const [bootError, setBootError] = useState("");
 
   function sessionLost() {
     setNeedsCode(true);
@@ -128,21 +129,41 @@ export default function Page() {
       sessionLost();
       return;
     }
+    const data = (await res.json().catch(() => null)) as Estado | null;
+    if (!res.ok || !data?.lancamentos) {
+      setBootError("Não foi possível carregar as cobranças.");
+      return;
+    }
+    setBootError("");
     setAuthed(true);
-    setEstado(await res.json());
+    setEstado(data);
+  }
+
+  async function boot() {
+    setBootError("");
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 15000);
+    try {
+      const res = await fetch("/api/login", { credentials: "same-origin", signal: ctrl.signal });
+      const data = (await res.json().catch(() => null)) as { ok?: boolean; needsCode?: boolean } | null;
+      if (!data || typeof data.ok !== "boolean") {
+        setBootError("Não foi possível abrir o painel.");
+        return;
+      }
+      setNeedsCode(Boolean(data.needsCode));
+      if (data.ok) {
+        setAuthed(true);
+        await load();
+      }
+    } catch {
+      setBootError("A conexão demorou. Tente de novo.");
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   useEffect(() => {
-    fetch("/api/login", { credentials: "same-origin" })
-      .then((r) => r.json())
-      .then((s: { ok: boolean; needsCode: boolean }) => {
-        setNeedsCode(s.needsCode);
-        if (s.ok) {
-          setAuthed(true);
-          return load();
-        }
-      })
-      .catch(() => setNeedsCode(false));
+    void boot();
   }, []);
 
   async function login(event: FormEvent) {
@@ -162,6 +183,10 @@ export default function Page() {
     setLoggingIn(false);
     if (res.status === 429) {
       setLoginError("Muitas tentativas. Espere alguns minutos e tente de novo.");
+      return;
+    }
+    if (res.status >= 500) {
+      setLoginError("Não foi possível entrar agora. Tente de novo.");
       return;
     }
     if (!res.ok) {
@@ -456,7 +481,16 @@ export default function Page() {
     return (
       <div className="app">
         <Brand onLogout={needsCode ? logout : undefined} />
-        <p className="note">Carregando…</p>
+        {bootError ? (
+          <>
+            <p className="error">{bootError}</p>
+            <button className="pay" type="button" onClick={() => void boot()}>
+              Tentar de novo
+            </button>
+          </>
+        ) : (
+          <p className="note">Carregando…</p>
+        )}
         <p className="legal">{copyrightNotice()}</p>
       </div>
     );

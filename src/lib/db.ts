@@ -1,14 +1,15 @@
 import { mkdir, readdir, readFile } from "node:fs/promises";
 import path from "node:path";
-import { PGlite } from "@electric-sql/pglite";
 import pg from "pg";
 
+const CONNECT_MS = 4000;
 const databaseUrl = process.env.DATABASE_URL?.trim() ?? "";
 const localDir =
   process.env.PGLITE_DIR?.trim() || path.join(process.cwd(), ".data", "pglite");
 let pool: pg.Pool | undefined;
-let local: Promise<PGlite> | undefined;
-let postgresReady: Promise<void> | undefined;
+let local: Promise<import("@electric-sql/pglite").PGlite> | undefined;
+let migrating: Promise<void> | undefined;
+let migrated = false;
 
 async function migrationFiles(): Promise<string[]> {
   return (await readdir("migrations").catch(() => []))
@@ -21,12 +22,14 @@ export async function sql<T = Record<string, unknown>>(
   params: unknown[] = [],
 ): Promise<T[]> {
   if (databaseUrl !== "") {
-    pool ??= new pg.Pool({ connectionString: databaseUrl, max: 5 });
-    postgresReady ??= migratePostgres().catch((error: unknown) => {
-      postgresReady = undefined;
-      throw error;
+    pool ??= new pg.Pool({
+      connectionString: databaseUrl,
+      max: 3,
+      connectionTimeoutMillis: CONNECT_MS,
+      idleTimeoutMillis: 20_000,
+      query_timeout: CONNECT_MS,
     });
-    await postgresReady;
+    await ensureMigrated();
     return (await pool.query(text, params)).rows as T[];
   }
   local ??= startLocal().catch((error: unknown) => {
@@ -36,6 +39,40 @@ export async function sql<T = Record<string, unknown>>(
   return (await (await local).query<T>(text, params)).rows;
 }
 
+async function ensureMigrated(): Promise<void> {
+  if (migrated) return;
+  migrating ??= runMigrations().finally(() => {
+    migrating = undefined;
+  });
+  await migrating;
+}
+
+async function runMigrations(): Promise<void> {
+  if (!pool || migrated) return;
+  const files = await migrationFiles();
+  try {
+    const rows = await pool.query<{ name: string }>("select name from schema_migrations");
+    const done = new Set(rows.rows.map((row) => row.name));
+    if (files.every((file) => done.has(file))) {
+      migrated = true;
+      return;
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    // A missing table is quick. A hung connection must not stack more waits.
+    if (!/schema_migrations|does not exist|42P01/i.test(message)) {
+      migrated = true;
+      throw error;
+    }
+  }
+  try {
+    await migratePostgres();
+  } catch (error) {
+    console.error("migrate", error instanceof Error ? error.message : error);
+  }
+  migrated = true;
+}
+
 async function migratePostgres(): Promise<void> {
   const files = await migrationFiles();
   if (files.length === 0) return;
@@ -43,6 +80,8 @@ async function migratePostgres(): Promise<void> {
   // locks fail on transaction poolers and would block every query.
   const client = new pg.Client({
     connectionString: process.env.DATABASE_URL_UNPOOLED?.trim() || databaseUrl,
+    connectionTimeoutMillis: CONNECT_MS,
+    query_timeout: CONNECT_MS,
   });
   await client.connect();
   try {
@@ -69,11 +108,15 @@ async function migratePostgres(): Promise<void> {
       }
     }
   } finally {
-    await client.end();
+    await Promise.race([
+      client.end().catch(() => undefined),
+      new Promise((resolve) => setTimeout(resolve, 1000)),
+    ]);
   }
 }
 
-async function startLocal(): Promise<PGlite> {
+async function startLocal(): Promise<import("@electric-sql/pglite").PGlite> {
+  const { PGlite } = await import("@electric-sql/pglite");
   const db = process.env.NODE_TEST_CONTEXT
     ? new PGlite()
     : await mkdir(localDir, { recursive: true }).then(() => new PGlite(localDir));

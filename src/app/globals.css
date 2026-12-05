@@ -547,7 +547,8 @@ button {
   line-height: 1.45;
 }
 
-.gate .pay {
+.gate .pay,
+.app > .pay {
   width: 100%;
 }
 
