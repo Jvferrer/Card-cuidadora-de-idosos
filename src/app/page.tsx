@@ -489,24 +489,16 @@ export default function Page() {
     );
   }
 
-  if (!estado && authed && !bootError) {
+  if (!estado) {
     return (
       <div className="app">
         <Brand onLogout={needsCode ? logout : undefined} />
-        <p className="note">Abrindo o mês…</p>
-        <p className="legal">{copyrightNotice()}</p>
-      </div>
-    );
-  }
-
-  if (!estado && authed && bootError) {
-    return (
-      <div className="app">
-        <Brand onLogout={needsCode ? logout : undefined} />
-        <p className="error">{bootError}</p>
-        <button className="pay" type="button" onClick={() => void boot(true)}>
-          Tentar de novo
-        </button>
+        {bootError ? <p className="error">{bootError}</p> : <p className="note">Abrindo o mês…</p>}
+        {bootError ? (
+          <button className="pay" type="button" onClick={() => void boot(true)}>
+            Tentar de novo
+          </button>
+        ) : null}
         <p className="legal">{copyrightNotice()}</p>
       </div>
     );
