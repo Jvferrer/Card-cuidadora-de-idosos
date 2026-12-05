@@ -94,7 +94,7 @@ export default function Page() {
   const [needsCode, setNeedsCode] = useState(true);
   const [authed, setAuthed] = useState(false);
   const [code, setCode] = useState("");
-  const [showCode, setShowCode] = useState(true);
+  const [showCode, setShowCode] = useState(false);
   const [loginError, setLoginError] = useState("");
   const [estado, setEstado] = useState<Estado | null>(null);
   const [tab, setTab] = useState<Tab>("receber");
