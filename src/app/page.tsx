@@ -91,7 +91,7 @@ function Brand({ onLogout }: { onLogout?: () => void }) {
 }
 
 export default function Page() {
-  const [needsCode, setNeedsCode] = useState(false);
+  const [needsCode, setNeedsCode] = useState(true);
   const [authed, setAuthed] = useState(false);
   const [code, setCode] = useState("");
   const [showCode, setShowCode] = useState(true);
@@ -149,15 +149,15 @@ export default function Page() {
     }
   }
 
-  async function boot() {
-    setBootError("");
+  async function boot(manual = false) {
+    if (manual) setBootError("");
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 15000);
     try {
       const res = await fetch("/api/login", { credentials: "same-origin", signal: ctrl.signal });
       const data = (await res.json().catch(() => null)) as { ok?: boolean; needsCode?: boolean } | null;
       if (!data || typeof data.ok !== "boolean") {
-        setBootError("Não foi possível abrir o painel.");
+        if (manual) setBootError("Não foi possível abrir o painel.");
         return;
       }
       setNeedsCode(Boolean(data.needsCode));
@@ -166,14 +166,14 @@ export default function Page() {
         await load();
       }
     } catch {
-      setBootError("A conexão demorou. Tente de novo.");
+      if (manual) setBootError("A conexão demorou. Tente de novo.");
     } finally {
       clearTimeout(timer);
     }
   }
 
   useEffect(() => {
-    void boot();
+    void boot(false);
   }, []);
 
   async function login(event: FormEvent) {
@@ -448,12 +448,13 @@ export default function Page() {
     return () => clearTimeout(id);
   }, [toast]);
 
-  if (needsCode && !authed) {
+  if (!authed) {
     return (
       <div className="gate">
         <form onSubmit={login}>
           <Brand />
           <h1>Entrar</h1>
+          <p className="note">Código da empresa. Quem tiver o código abre o painel.</p>
           <div className="code-field">
             <input
               value={code}
@@ -478,6 +479,7 @@ export default function Page() {
             </button>
           </div>
           {loginError ? <p className="error">{loginError}</p> : null}
+          {bootError ? <p className="error">{bootError}</p> : null}
           <button className="pay" type="submit" disabled={loggingIn}>
             {loggingIn ? "Entrando…" : "Entrar"}
           </button>
@@ -487,20 +489,24 @@ export default function Page() {
     );
   }
 
-  if (!estado) {
+  if (!estado && authed && !bootError) {
     return (
       <div className="app">
         <Brand onLogout={needsCode ? logout : undefined} />
-        {bootError ? (
-          <>
-            <p className="error">{bootError}</p>
-            <button className="pay" type="button" onClick={() => void boot()}>
-              Tentar de novo
-            </button>
-          </>
-        ) : (
-          <p className="note">Carregando…</p>
-        )}
+        <p className="note">Abrindo o mês…</p>
+        <p className="legal">{copyrightNotice()}</p>
+      </div>
+    );
+  }
+
+  if (!estado && authed && bootError) {
+    return (
+      <div className="app">
+        <Brand onLogout={needsCode ? logout : undefined} />
+        <p className="error">{bootError}</p>
+        <button className="pay" type="button" onClick={() => void boot(true)}>
+          Tentar de novo
+        </button>
         <p className="legal">{copyrightNotice()}</p>
       </div>
     );
@@ -526,65 +532,19 @@ export default function Page() {
           <button className="copy" type="button" onClick={sendWhatsApp}>
             WhatsApp
           </button>
-          <button
-            className="ghost-light"
-            type="button"
-            onClick={() => {
-              setDraft(emptyDraft(estado.competencia));
-              setTab("lancar");
-            }}
-          >
-            Nova cobrança
-          </button>
         </div>
       </header>
 
-      <div className="grid">
-        <div className="metric">
-          <span>Previsto no mês</span>
-          <b>{brl(resumo.previstoCentavos)}</b>
-        </div>
-        <div className="metric">
-          <span>Já recebido</span>
-          <b>{brl(resumo.recebidoCentavos)}</b>
-        </div>
-        <div className="metric">
-          <span>Em cobrança</span>
-          <b>{brl(resumo.pendenteCentavos)}</b>
-        </div>
-        <div className={`metric${resumo.atrasoCentavos > 0 ? " alert" : ""}`}>
-          <span>Em atraso</span>
-          <b>{brl(resumo.atrasoCentavos)}</b>
-        </div>
-        <button
-          className="metric"
-          type="button"
-          onClick={() => {
-            setSaldoDraft(reaisInput(caixinha.saldoCentavos));
-            setNegativoDraft(reaisInput(caixinha.negativoCentavos));
-            setCaixaOpen(true);
-          }}
-        >
-          <span>Caixinha</span>
-          <b>{brl(caixinha.saldoCentavos)}</b>
-        </button>
-        <div className="metric">
-          <span>Saldo negativo</span>
-          <b>{brl(caixinha.negativoCentavos)}</b>
-        </div>
-      </div>
-
-      <div className="bar" aria-hidden="true">
-        <i style={{ width: `${pct}%`, background: "var(--green)" }} />
-      </div>
-      <p className="note">
-        {pct}% recebido · {abertos.length}{" "}
-        {abertos.length === 1 ? "cobrança em aberto" : "cobranças em aberto"}
-      </p>
-
-      <nav className="tabs" aria-label="Seções do painel">
+      <nav className="tabs" aria-label="Módulos do painel">
         <button type="button" className={tab === "receber" ? "active" : ""} onClick={() => setTab("receber")}>
-          Cobranças ({abertos.length})
+          Cobrar ({abertos.length})
+        </button>
+        <button
+          type="button"
+          className={tab === "lancamentos" ? "active" : ""}
+          onClick={() => setTab("lancamentos")}
+        >
+          Clientes
         </button>
         <button
           type="button"
@@ -596,17 +556,19 @@ export default function Page() {
         >
           Lançar
         </button>
-        <button
-          type="button"
-          className={tab === "lancamentos" ? "active" : ""}
-          onClick={() => setTab("lancamentos")}
-        >
-          Clientes
-        </button>
         <button type="button" className={tab === "resumo" ? "active" : ""} onClick={() => setTab("resumo")}>
-          Fechamento
+          Mês
         </button>
       </nav>
+      <p className="module-hint">
+        {tab === "receber"
+          ? "Quem ainda deve. Toque em Recebi quando o dinheiro entrar."
+          : tab === "lancamentos"
+            ? "Todas as mensalidades e os serviços extras."
+            : tab === "lancar"
+              ? "Nova cobrança: mensalidade, extra ou cliente novo."
+              : "Totais da empresa, caixinha, WhatsApp e o próximo mês."}
+      </p>
 
       {showBusca ? (
         <input
@@ -796,6 +758,44 @@ export default function Page() {
 
       {tab === "resumo" ? (
         <section className="list">
+          <div className="grid">
+            <div className="metric">
+              <span>Previsto no mês</span>
+              <b>{brl(resumo.previstoCentavos)}</b>
+            </div>
+            <div className="metric">
+              <span>Já recebido</span>
+              <b>{brl(resumo.recebidoCentavos)}</b>
+            </div>
+            <div className="metric">
+              <span>Em cobrança</span>
+              <b>{brl(resumo.pendenteCentavos)}</b>
+            </div>
+            <div className={`metric${resumo.atrasoCentavos > 0 ? " alert" : ""}`}>
+              <span>Em atraso</span>
+              <b>{brl(resumo.atrasoCentavos)}</b>
+            </div>
+            <button
+              className="metric"
+              type="button"
+              onClick={() => {
+                setSaldoDraft(reaisInput(caixinha.saldoCentavos));
+                setNegativoDraft(reaisInput(caixinha.negativoCentavos));
+                setCaixaOpen(true);
+              }}
+            >
+              <span>Caixinha</span>
+              <b>{brl(caixinha.saldoCentavos)}</b>
+            </button>
+            <div className="metric">
+              <span>Saldo negativo</span>
+              <b>{brl(caixinha.negativoCentavos)}</b>
+            </div>
+          </div>
+          <div className="bar" aria-hidden="true">
+            <i style={{ width: `${pct}%`, background: "var(--green)" }} />
+          </div>
+          <p className="note">{pct}% do mês já entrou</p>
           <article className="row">
             <div>
               <strong>Fechamento de {mes}</strong>

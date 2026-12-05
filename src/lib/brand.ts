@@ -1,7 +1,7 @@
 export const BRAND = {
   name: "Finance Bivisoni",
-  tagline: "Cobranças e recebimentos",
-  description: "Cobranças e recebimentos mensais de clientes.",
+  tagline: "Painel da empresa",
+  description: "Painel da empresa para cobranças e recebimentos dos clientes.",
   owner: "João Vitor Ferrer",
   year: 2026,
 } as const;
