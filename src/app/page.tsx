@@ -124,19 +124,29 @@ export default function Page() {
   }
 
   async function load() {
-    const res = await fetch("/api/estado", { credentials: "same-origin" });
-    if (res.status === 401) {
-      sessionLost();
-      return;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 15000);
+    try {
+      const res = await fetch("/api/estado", { credentials: "same-origin", signal: ctrl.signal });
+      if (res.status === 401) {
+        sessionLost();
+        return;
+      }
+      const data = (await res.json().catch(() => null)) as Estado | null;
+      if (!res.ok || !data?.lancamentos) {
+        if (estado) setToast({ text: "Não foi possível atualizar" });
+        else setBootError("Não foi possível carregar as cobranças.");
+        return;
+      }
+      setBootError("");
+      setAuthed(true);
+      setEstado(data);
+    } catch {
+      if (estado) setToast({ text: "A conexão demorou. Tente de novo." });
+      else setBootError("A conexão demorou. Tente de novo.");
+    } finally {
+      clearTimeout(timer);
     }
-    const data = (await res.json().catch(() => null)) as Estado | null;
-    if (!res.ok || !data?.lancamentos) {
-      setBootError("Não foi possível carregar as cobranças.");
-      return;
-    }
-    setBootError("");
-    setAuthed(true);
-    setEstado(data);
   }
 
   async function boot() {

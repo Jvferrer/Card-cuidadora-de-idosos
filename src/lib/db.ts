@@ -59,17 +59,10 @@ async function runMigrations(): Promise<void> {
     }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    // A missing table is quick. A hung connection must not stack more waits.
-    if (!/schema_migrations|does not exist|42P01/i.test(message)) {
-      migrated = true;
-      throw error;
-    }
+    // A missing table is quick. Anything else (timeout, down) must be retried.
+    if (!/schema_migrations|does not exist|42P01/i.test(message)) throw error;
   }
-  try {
-    await migratePostgres();
-  } catch (error) {
-    console.error("migrate", error instanceof Error ? error.message : error);
-  }
+  await migratePostgres();
   migrated = true;
 }
 
