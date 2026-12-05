@@ -14,7 +14,7 @@ function parseNota(value: unknown): string {
 }
 
 export async function POST(request: Request) {
-  if (!isAuthorized(request)) return unauthorized();
+  if (!(await isAuthorized(request))) return unauthorized();
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   if (!body) return Response.json({ error: "dados inválidos" }, { status: 400 });
 

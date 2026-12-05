@@ -3,7 +3,7 @@ import { updateCaixinha } from "@/lib/financeiro";
 import { parseReais } from "@/lib/format";
 
 export async function PATCH(request: Request) {
-  if (!isAuthorized(request)) return unauthorized();
+  if (!(await isAuthorized(request))) return unauthorized();
   const body = (await request.json().catch(() => null)) as {
     saldo?: unknown;
     negativo?: unknown;

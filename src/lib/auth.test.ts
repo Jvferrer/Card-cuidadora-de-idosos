@@ -6,6 +6,7 @@ import {
   codesEqual,
   isAuthorized,
   isOpenAccess,
+  issueLoginCookie,
   loginCookie,
   logoutCookie,
   resetSessions,
@@ -35,35 +36,35 @@ function cookieHeader(setCookie: string): string {
 }
 
 describe("tabela de decisão — acesso", () => {
-  it("dev sem código fica aberto", () => {
+  it("dev sem código fica aberto", async () => {
     delete process.env.FINANCEIRO_ACCESS_CODE;
     process.env.NODE_ENV = "development";
     assert.equal(accessCode(), "");
     assert.equal(isOpenAccess(), true);
-    assert.equal(isAuthorized(new Request("http://local/api/estado")), true);
+    assert.equal(await isAuthorized(new Request("http://local/api/estado")), true);
   });
 
-  it("produção sem código fecha", () => {
+  it("produção sem código fecha", async () => {
     delete process.env.FINANCEIRO_ACCESS_CODE;
     process.env.NODE_ENV = "production";
     assert.equal(isOpenAccess(), false);
-    assert.equal(isAuthorized(new Request("http://local/api/estado")), false);
+    assert.equal(await isAuthorized(new Request("http://local/api/estado")), false);
   });
 
-  it("com código, sem cookie, recusa", () => {
+  it("com código, sem cookie, recusa", async () => {
     process.env.FINANCEIRO_ACCESS_CODE = "segredo-bivisoni";
     assert.equal(isOpenAccess(), false);
-    assert.equal(isAuthorized(new Request("http://local/api/estado")), false);
+    assert.equal(await isAuthorized(new Request("http://local/api/estado")), false);
   });
 
-  it("com código e sessão emitida, aceita", () => {
+  it("com código e sessão emitida, aceita", async () => {
     process.env.FINANCEIRO_ACCESS_CODE = "segredo-bivisoni";
     const cookie = cookieHeader(loginCookie());
     const request = new Request("http://local/api/estado", { headers: { cookie } });
-    assert.equal(isAuthorized(request), true);
+    assert.equal(await isAuthorized(request), true);
   });
 
-  it("cookie inventado ou HMAC do código não abre", () => {
+  it("cookie inventado ou HMAC do código não abre", async () => {
     process.env.FINANCEIRO_ACCESS_CODE = "segredo-bivisoni";
     const forged = createHmac("sha256", "segredo-bivisoni").update("finance-bivisoni-session").digest("hex");
     const hmacRequest = new Request("http://local/api/estado", {
@@ -72,23 +73,31 @@ describe("tabela de decisão — acesso", () => {
     const fakeRequest = new Request("http://local/api/estado", {
       headers: { cookie: `financeiro_ok=${"ab".repeat(32)}` },
     });
-    assert.equal(isAuthorized(hmacRequest), false);
-    assert.equal(isAuthorized(fakeRequest), false);
+    assert.equal(await isAuthorized(hmacRequest), false);
+    assert.equal(await isAuthorized(fakeRequest), false);
   });
 });
 
 describe("sessão — transição entrar/sair", () => {
-  it("duas sessões convivem; sair de uma não derruba a outra", () => {
+  it("duas sessões convivem; sair de uma não derruba a outra", async () => {
     process.env.FINANCEIRO_ACCESS_CODE = "segredo-bivisoni";
     const first = cookieHeader(loginCookie());
     const second = cookieHeader(loginCookie());
     const a = new Request("http://local/api/estado", { headers: { cookie: first } });
     const b = new Request("http://local/api/estado", { headers: { cookie: second } });
-    assert.equal(isAuthorized(a), true);
-    assert.equal(isAuthorized(b), true);
-    revokeRequestSession(a);
-    assert.equal(isAuthorized(a), false);
-    assert.equal(isAuthorized(b), true);
+    assert.equal(await isAuthorized(a), true);
+    assert.equal(await isAuthorized(b), true);
+    await revokeRequestSession(a);
+    assert.equal(await isAuthorized(a), false);
+    assert.equal(await isAuthorized(b), true);
+  });
+
+  it("sessão gravada no banco sobrevive ao restart da memória", async () => {
+    process.env.FINANCEIRO_ACCESS_CODE = "segredo-bivisoni";
+    const cookie = cookieHeader(await issueLoginCookie());
+    resetSessions();
+    const request = new Request("http://local/api/estado", { headers: { cookie } });
+    assert.equal(await isAuthorized(request), true);
   });
 
   it("logout zera o cookie", () => {

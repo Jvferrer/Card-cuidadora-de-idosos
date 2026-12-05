@@ -1,4 +1,5 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { sql } from "./db";
 
 const COOKIE = "financeiro_ok";
 const TOKEN_RE = /^[a-f0-9]{64}$/;
@@ -43,16 +44,59 @@ function readCookie(request: Request): string | null {
   return match ? match.slice(COOKIE.length + 1) : null;
 }
 
-export function isAuthorized(request: Request): boolean {
+async function sessionInDb(hash: string): Promise<boolean> {
+  try {
+    const rows = await sql<{ token_hash: string }>(
+      `select token_hash from sessions where token_hash = $1`,
+      [hash],
+    );
+    return Boolean(rows[0]);
+  } catch {
+    return false;
+  }
+}
+
+async function saveSession(hash: string): Promise<void> {
+  try {
+    await sql(`insert into sessions (token_hash) values ($1) on conflict (token_hash) do nothing`, [
+      hash,
+    ]);
+    const extra = await sql<{ token_hash: string }>(
+      `select token_hash from sessions order by created_at desc offset $1`,
+      [MAX_SESSIONS],
+    );
+    for (const row of extra) {
+      sessions().delete(row.token_hash);
+      await sql(`delete from sessions where token_hash = $1`, [row.token_hash]);
+    }
+  } catch {
+    // This process still keeps the session in memory.
+  }
+}
+
+export async function isAuthorized(request: Request): Promise<boolean> {
   if (accessCode() === "") return isOpenAccess();
   const got = readCookie(request);
   if (!got || !TOKEN_RE.test(got)) return false;
-  return sessions().has(hashToken(got));
+  const hash = hashToken(got);
+  if (sessions().has(hash)) return true;
+  if (await sessionInDb(hash)) {
+    sessions().add(hash);
+    return true;
+  }
+  return false;
 }
 
-export function revokeRequestSession(request: Request): void {
+export async function revokeRequestSession(request: Request): Promise<void> {
   const got = readCookie(request);
-  if (got && TOKEN_RE.test(got)) sessions().delete(hashToken(got));
+  if (!got || !TOKEN_RE.test(got)) return;
+  const hash = hashToken(got);
+  sessions().delete(hash);
+  try {
+    await sql(`delete from sessions where token_hash = $1`, [hash]);
+  } catch {
+    // Cookie is still cleared by the caller.
+  }
 }
 
 function cookieFlags(): string {
@@ -62,6 +106,12 @@ function cookieFlags(): string {
 
 export function loginCookie(token = createSession()): string {
   return `${COOKIE}=${token}; ${cookieFlags()}; Max-Age=31536000`;
+}
+
+export async function issueLoginCookie(): Promise<string> {
+  const token = createSession();
+  await saveSession(hashToken(token));
+  return loginCookie(token);
 }
 
 export function logoutCookie(): string {

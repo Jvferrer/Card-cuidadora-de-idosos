@@ -3,7 +3,7 @@ import {
   codesEqual,
   isAuthorized,
   isOpenAccess,
-  loginCookie,
+  issueLoginCookie,
   logoutCookie,
   revokeRequestSession,
   unauthorized,
@@ -12,7 +12,7 @@ import { isLoginBlocked, registerLoginFailure, registerLoginSuccess } from "@/li
 
 export async function GET(request: Request) {
   return Response.json(
-    { ok: isAuthorized(request), needsCode: !isOpenAccess() },
+    { ok: await isAuthorized(request), needsCode: !isOpenAccess() },
     { headers: { "cache-control": "private, no-store" } },
   );
 }
@@ -63,14 +63,14 @@ export async function POST(request: Request) {
     {
       headers: {
         "cache-control": "private, no-store",
-        "set-cookie": loginCookie(),
+        "set-cookie": await issueLoginCookie(),
       },
     },
   );
 }
 
 export async function DELETE(request: Request) {
-  revokeRequestSession(request);
+  await revokeRequestSession(request);
   return Response.json(
     { ok: true, needsCode: !isOpenAccess() },
     {
