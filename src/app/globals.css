@@ -34,6 +34,7 @@ body {
   background: var(--bg);
   color: var(--ink);
   font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  -webkit-tap-highlight-color: transparent;
 }
 
 button,
@@ -50,7 +51,9 @@ button {
 .app {
   max-width: 720px;
   margin: 0 auto;
-  padding: 16px 16px 96px;
+  padding: 16px 16px calc(96px + env(safe-area-inset-bottom, 0px));
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
 }
 
 .brand {
@@ -146,6 +149,10 @@ button {
   background: var(--caramel);
   color: var(--espresso-2);
   font-weight: 700;
+  border: 0;
+  border-radius: var(--radius-btn);
+  padding: 10px 12px;
+  min-height: var(--control-h);
 }
 
 .grid {
@@ -343,6 +350,7 @@ button {
   width: 100%;
   border-radius: 16px 16px 0 0;
   padding: 16px;
+  padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -369,7 +377,8 @@ button {
 .cobranca-form select,
 .sheet input,
 .sheet select,
-.gate input {
+.gate input,
+.busca {
   width: 100%;
   height: var(--control-h);
   min-height: var(--control-h);
@@ -379,15 +388,37 @@ button {
   background: #fff;
   color: var(--ink);
   outline: none;
+  font-size: 16px;
 }
 
 .cobranca-form input:focus,
 .cobranca-form select:focus,
 .sheet input:focus,
 .sheet select:focus,
-.gate input:focus {
+.gate input:focus,
+.busca:focus {
   border-color: var(--caramel);
   box-shadow: var(--focus);
+}
+
+.busca {
+  margin: 0 0 8px;
+}
+
+.code-field {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.code-field input {
+  flex: 1;
+  min-width: 0;
+}
+
+.code-toggle {
+  flex-shrink: 0;
+  padding: 10px 12px;
 }
 
 .chips {
@@ -434,11 +465,13 @@ button {
 
 .gate {
   min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   padding: 24px;
+  padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
 }
 
 .gate form {
@@ -475,13 +508,26 @@ button {
   position: fixed;
   left: 16px;
   right: 16px;
-  bottom: 16px;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
   background: var(--espresso);
   color: #fff;
-  padding: 12px;
+  padding: 12px 14px;
   border-radius: 12px;
   text-align: center;
   z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+.toast button {
+  background: transparent;
+  color: var(--fawn);
+  border: 0;
+  font-weight: 700;
+  min-height: auto;
+  padding: 0;
 }
 
 .empty {
@@ -501,9 +547,17 @@ button {
   line-height: 1.45;
 }
 
+.gate .pay {
+  width: 100%;
+}
+
 .gate .legal {
   width: min(100%, 360px);
   margin-top: 16px;
+}
+
+.list > .copy {
+  width: 100%;
 }
 
 .whatsapp-preview {

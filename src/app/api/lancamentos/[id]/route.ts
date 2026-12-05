@@ -20,7 +20,7 @@ export async function PATCH(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
-  if (!isAuthorized(request)) return unauthorized();
+  if (!(await isAuthorized(request))) return unauthorized();
   const { id } = await context.params;
   if (!ID_PATTERN.test(id)) {
     return Response.json({ error: "id inválido" }, { status: 400 });
@@ -63,7 +63,7 @@ export async function DELETE(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
-  if (!isAuthorized(request)) return unauthorized();
+  if (!(await isAuthorized(request))) return unauthorized();
   const { id } = await context.params;
   if (!ID_PATTERN.test(id)) {
     return Response.json({ error: "id inválido" }, { status: 400 });

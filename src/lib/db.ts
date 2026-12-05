@@ -74,8 +74,9 @@ async function migratePostgres(): Promise<void> {
 }
 
 async function startLocal(): Promise<PGlite> {
-  await mkdir(localDir, { recursive: true });
-  const db = new PGlite(localDir);
+  const db = process.env.NODE_TEST_CONTEXT
+    ? new PGlite()
+    : await mkdir(localDir, { recursive: true }).then(() => new PGlite(localDir));
   for (const file of await migrationFiles()) {
     await db.exec(await readFile(`migrations/${file}`, "utf8"));
   }

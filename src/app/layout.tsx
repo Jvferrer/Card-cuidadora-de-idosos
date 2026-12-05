@@ -10,6 +10,11 @@ export const metadata: Metadata = {
   creator: BRAND.owner,
   publisher: BRAND.owner,
   robots: { index: false, follow: false },
+  appleWebApp: {
+    capable: true,
+    title: BRAND.name,
+    statusBarStyle: "black-translucent",
+  },
   icons: {
     icon: "/logo-bivisoni.jpg",
     apple: "/logo-bivisoni.jpg",
@@ -22,6 +27,8 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
+  maximumScale: 1,
+  viewportFit: "cover",
   themeColor: "#2a211c",
 };
 

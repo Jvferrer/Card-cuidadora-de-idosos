@@ -36,6 +36,8 @@ type Draft = {
   nota: string;
 };
 
+type Toast = { text: string; undo?: boolean };
+
 function emptyDraft(competencia: string): Draft {
   return {
     nome: "",
@@ -65,6 +67,12 @@ function reaisInput(centavos: number): string {
   });
 }
 
+function matchesBusca(item: Lancamento, query: string): boolean {
+  if (!query) return true;
+  const hay = `${item.nome} ${item.loteTitulo}`.toLowerCase();
+  return hay.includes(query);
+}
+
 function Brand({ onLogout }: { onLogout?: () => void }) {
   return (
     <div className="brand">
@@ -86,11 +94,12 @@ export default function Page() {
   const [needsCode, setNeedsCode] = useState(false);
   const [authed, setAuthed] = useState(false);
   const [code, setCode] = useState("");
+  const [showCode, setShowCode] = useState(true);
   const [loginError, setLoginError] = useState("");
   const [estado, setEstado] = useState<Estado | null>(null);
   const [tab, setTab] = useState<Tab>("receber");
   const [busy, setBusy] = useState(false);
-  const [toast, setToast] = useState("");
+  const [toast, setToast] = useState<Toast | null>(null);
   const [edit, setEdit] = useState<Lancamento | null>(null);
   const [draft, setDraft] = useState<Draft>(emptyDraft("2026-12"));
   const [caixaOpen, setCaixaOpen] = useState(false);
@@ -98,6 +107,9 @@ export default function Page() {
   const [negativoDraft, setNegativoDraft] = useState("");
   const [loggingIn, setLoggingIn] = useState(false);
   const [mesOpen, setMesOpen] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [busca, setBusca] = useState("");
+  const [undo, setUndo] = useState<{ id: string; status: Status } | null>(null);
 
   function sessionLost() {
     setNeedsCode(true);
@@ -106,6 +118,8 @@ export default function Page() {
     setEdit(null);
     setCaixaOpen(false);
     setMesOpen(false);
+    setConfirmDelete(false);
+    setUndo(null);
   }
 
   async function load() {
@@ -167,13 +181,15 @@ export default function Page() {
     setLoginError("");
     setTab("receber");
     setEdit(null);
+    setUndo(null);
     const status = (await fetch("/api/login", { credentials: "same-origin" }).then((r) => r.json())) as {
       needsCode: boolean;
     };
     setNeedsCode(status.needsCode);
   }
 
-  async function setStatus(id: string, status: Status) {
+  async function setStatus(id: string, status: Status, fromUndo = false) {
+    const previous = estado?.lancamentos.find((item) => item.id === id)?.status;
     setBusy(true);
     const res = await fetch(`/api/lancamentos/${id}`, {
       method: "PATCH",
@@ -186,9 +202,21 @@ export default function Page() {
       sessionLost();
       return;
     }
-    if (!res.ok) return;
+    if (!res.ok) {
+      setToast({ text: "Não foi possível atualizar" });
+      return;
+    }
     setEdit(null);
-    setToast(status === "pago" ? "Recebimento marcado" : "Cobrança atualizada");
+    if (status === "pago" && previous && previous !== "pago" && !fromUndo) {
+      setUndo({ id, status: previous });
+      setToast({ text: "Recebimento marcado", undo: true });
+    } else if (fromUndo) {
+      setUndo(null);
+      setToast({ text: "Recebimento desfeito" });
+    } else {
+      setUndo(null);
+      setToast({ text: "Cobrança atualizada" });
+    }
     await load();
   }
 
@@ -215,12 +243,13 @@ export default function Page() {
       return;
     }
     if (!res.ok) {
-      setToast("Não foi possível salvar a cobrança");
+      setToast({ text: "Não foi possível salvar a cobrança" });
       return;
     }
     setEdit(null);
+    setConfirmDelete(false);
     setDraft(emptyDraft(estado?.competencia ?? "2026-12"));
-    setToast(id ? "Cobrança atualizada" : "Cobrança lançada");
+    setToast({ text: id ? "Cobrança atualizada" : "Cobrança lançada" });
     setTab("receber");
     await load();
   }
@@ -234,11 +263,12 @@ export default function Page() {
       return;
     }
     if (!res.ok) {
-      setToast("Não foi possível excluir");
+      setToast({ text: "Não foi possível excluir" });
       return;
     }
     setEdit(null);
-    setToast("Cobrança excluída");
+    setConfirmDelete(false);
+    setToast({ text: "Cobrança excluída" });
     await load();
   }
 
@@ -257,11 +287,11 @@ export default function Page() {
       return;
     }
     if (!res.ok) {
-      setToast("Não foi possível salvar a caixinha");
+      setToast({ text: "Não foi possível salvar a caixinha" });
       return;
     }
     setCaixaOpen(false);
-    setToast("Caixinha atualizada");
+    setToast({ text: "Caixinha atualizada" });
     await load();
   }
 
@@ -274,24 +304,34 @@ export default function Page() {
       return;
     }
     if (!res.ok) {
-      setToast("Não foi possível abrir o próximo mês");
+      setToast({ text: "Não foi possível abrir o próximo mês" });
       return;
     }
     setMesOpen(false);
     setTab("receber");
     setEstado(await res.json());
-    setToast("Próximo mês aberto");
+    setToast({ text: "Próximo mês aberto" });
   }
 
-  async function copyWhatsApp() {
+  async function sendWhatsApp() {
     if (!estado) return;
-    try {
-      await navigator.clipboard.writeText(estado.whatsapp);
-      setToast("Cobrança copiada para o WhatsApp");
-    } catch {
-      setToast("Não foi possível copiar");
+    const text = estado.whatsapp;
+    const copy = navigator.clipboard
+      ? navigator.clipboard.writeText(text).then(() => true).catch(() => false)
+      : Promise.resolve(false);
+    if (typeof navigator.share === "function") {
+      try {
+        await navigator.share({ title: BRAND.name, text });
+        return;
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "AbortError") return;
+      }
     }
+    const copied = await copy;
+    setToast({ text: copied ? "Copiado. Cole no WhatsApp." : "Não foi possível copiar" });
   }
+
+  const query = busca.trim().toLowerCase();
 
   const abertos = useMemo(
     () =>
@@ -306,9 +346,14 @@ export default function Page() {
     [estado],
   );
 
+  const abertosFiltrados = useMemo(
+    () => abertos.filter((item) => matchesBusca(item, query)),
+    [abertos, query],
+  );
+
   const cobrancasAgrupadas = useMemo(() => {
     const map = new Map<string, Lancamento[]>();
-    for (const item of abertos) {
+    for (const item of abertosFiltrados) {
       const key =
         item.status === "atrasado"
           ? "atraso"
@@ -322,21 +367,24 @@ export default function Page() {
       map.set(key, list);
     }
     return [...map.entries()];
-  }, [abertos]);
+  }, [abertosFiltrados]);
 
   const gruposMensalidade = useMemo(() => {
     const map = new Map<string, Lancamento[]>();
     for (const item of estado?.lancamentos.filter((l) => l.grupo === "mensalidade") ?? []) {
+      if (!matchesBusca(item, query)) continue;
       const key = item.vencimento ?? "sem-vencimento";
       const list = map.get(key) ?? [];
       list.push(item);
       map.set(key, list);
     }
     return [...map.entries()];
-  }, [estado]);
+  }, [estado, query]);
 
   const extras = useMemo(() => {
-    const items = estado?.lancamentos.filter((item) => item.grupo === "extra") ?? [];
+    const items = (estado?.lancamentos.filter((item) => item.grupo === "extra") ?? []).filter((item) =>
+      matchesBusca(item, query),
+    );
     const lotes = new Map<string, Lancamento[]>();
     const avulsos: Lancamento[] = [];
     for (const item of items) {
@@ -349,9 +397,11 @@ export default function Page() {
       lotes.set(item.lote, list);
     }
     return { lotes: [...lotes.values()], avulsos };
-  }, [estado]);
+  }, [estado, query]);
 
-  const novos = estado?.lancamentos.filter((item) => item.grupo === "novo") ?? [];
+  const novos = (estado?.lancamentos.filter((item) => item.grupo === "novo") ?? []).filter((item) =>
+    matchesBusca(item, query),
+  );
   const nomesClientes = useMemo(() => {
     const names = new Set((estado?.lancamentos ?? []).map((item) => item.nome));
     return [...names].sort((a, b) => a.localeCompare(b, "pt-BR"));
@@ -359,7 +409,7 @@ export default function Page() {
 
   useEffect(() => {
     if (!toast) return;
-    const id = setTimeout(() => setToast(""), 1800);
+    const id = setTimeout(() => setToast(null), toast.undo ? 5000 : 1800);
     return () => clearTimeout(id);
   }, [toast]);
 
@@ -369,17 +419,29 @@ export default function Page() {
         <form onSubmit={login}>
           <Brand />
           <h1>Entrar</h1>
-          <p className="note">Quem tiver o código entra — você e quem você compartilhar. O código é o mesmo para os dois.</p>
-          <input
-            value={code}
-            onChange={(e) => setCode(e.target.value)}
-            type="password"
-            autoComplete="current-password"
-            autoFocus
-            placeholder="Código de acesso"
-            aria-label="Código de acesso"
-            aria-invalid={loginError ? true : undefined}
-          />
+          <div className="code-field">
+            <input
+              value={code}
+              onChange={(e) => {
+                setCode(e.target.value);
+                if (loginError) setLoginError("");
+              }}
+              type={showCode ? "text" : "password"}
+              inputMode="text"
+              autoComplete="off"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              enterKeyHint="go"
+              autoFocus
+              placeholder="Código de acesso"
+              aria-label="Código de acesso"
+              aria-invalid={loginError ? true : undefined}
+            />
+            <button type="button" className="ghost code-toggle" onClick={() => setShowCode((v) => !v)}>
+              {showCode ? "Ocultar" : "Mostrar"}
+            </button>
+          </div>
           {loginError ? <p className="error">{loginError}</p> : null}
           <button className="pay" type="submit" disabled={loggingIn}>
             {loggingIn ? "Entrando…" : "Entrar"}
@@ -394,7 +456,7 @@ export default function Page() {
     return (
       <div className="app">
         <Brand onLogout={needsCode ? logout : undefined} />
-        <p className="note">Carregando as cobranças…</p>
+        <p className="note">Carregando…</p>
         <p className="legal">{copyrightNotice()}</p>
       </div>
     );
@@ -405,6 +467,7 @@ export default function Page() {
     ? Math.round((resumo.recebidoCentavos / resumo.previstoCentavos) * 100)
     : 0;
   const mes = formatCompetencia(estado.competencia);
+  const showBusca = tab === "receber" || tab === "lancamentos";
 
   return (
     <div className="app">
@@ -416,8 +479,8 @@ export default function Page() {
           a receber este mês · {brl(resumo.recebidoCentavos)} já recebidos de {brl(resumo.previstoCentavos)}
         </p>
         <div className="hero-actions">
-          <button className="copy" type="button" onClick={copyWhatsApp}>
-            Copiar cobrança
+          <button className="copy" type="button" onClick={sendWhatsApp}>
+            WhatsApp
           </button>
           <button
             className="ghost-light"
@@ -476,10 +539,11 @@ export default function Page() {
       </p>
 
       <nav className="tabs" aria-label="Seções do painel">
-        <button className={tab === "receber" ? "active" : ""} onClick={() => setTab("receber")}>
+        <button type="button" className={tab === "receber" ? "active" : ""} onClick={() => setTab("receber")}>
           Cobranças ({abertos.length})
         </button>
         <button
+          type="button"
           className={tab === "lancar" ? "active" : ""}
           onClick={() => {
             setDraft(emptyDraft(estado.competencia));
@@ -488,18 +552,35 @@ export default function Page() {
         >
           Lançar
         </button>
-        <button className={tab === "lancamentos" ? "active" : ""} onClick={() => setTab("lancamentos")}>
+        <button
+          type="button"
+          className={tab === "lancamentos" ? "active" : ""}
+          onClick={() => setTab("lancamentos")}
+        >
           Clientes
         </button>
-        <button className={tab === "resumo" ? "active" : ""} onClick={() => setTab("resumo")}>
+        <button type="button" className={tab === "resumo" ? "active" : ""} onClick={() => setTab("resumo")}>
           Fechamento
         </button>
       </nav>
+
+      {showBusca ? (
+        <input
+          className="busca"
+          value={busca}
+          onChange={(e) => setBusca(e.target.value)}
+          type="search"
+          placeholder="Buscar cliente"
+          aria-label="Buscar cliente"
+        />
+      ) : null}
 
       {tab === "receber" ? (
         <section>
           {abertos.length === 0 ? (
             <p className="empty">Nenhuma cobrança em aberto neste mês.</p>
+          ) : cobrancasAgrupadas.length === 0 ? (
+            <p className="empty">Nenhuma cobrança com esse nome.</p>
           ) : (
             cobrancasAgrupadas.map(([due, items]) => (
               <div key={due}>
@@ -523,6 +604,7 @@ export default function Page() {
                         onClick={() => {
                           setEdit(item);
                           setDraft(draftFrom(item));
+                          setConfirmDelete(false);
                         }}
                       >
                         <strong>
@@ -549,7 +631,6 @@ export default function Page() {
       {tab === "lancar" ? (
         <section>
           <h2 className="section-title">Nova cobrança</h2>
-          <p className="note">Mensalidade do mês, extra ou cliente novo. Para alterar uma existente, toque no nome em Cobranças ou Clientes.</p>
           {nomesClientes.length > 0 ? (
             <div className="chips">
               {nomesClientes.map((nome) => (
@@ -576,6 +657,9 @@ export default function Page() {
 
       {tab === "lancamentos" ? (
         <section>
+          {gruposMensalidade.length === 0 && extras.lotes.length === 0 && extras.avulsos.length === 0 && novos.length === 0 ? (
+            <p className="empty">{query ? "Nenhum cliente com esse nome." : "Nenhuma cobrança neste mês."}</p>
+          ) : null}
           {gruposMensalidade.map(([due, items]) => (
             <div key={due}>
               <h2 className="section-title">{headingMensalidade(due, estado.competencia)}</h2>
@@ -589,6 +673,7 @@ export default function Page() {
                     onEdit={() => {
                       setEdit(item);
                       setDraft(draftFrom(item));
+                      setConfirmDelete(false);
                     }}
                   />
                 ))}
@@ -618,6 +703,7 @@ export default function Page() {
                           onEdit={() => {
                             setEdit(item);
                             setDraft(draftFrom(item));
+                            setConfirmDelete(false);
                           }}
                         />
                       ))}
@@ -633,6 +719,7 @@ export default function Page() {
                     onEdit={() => {
                       setEdit(item);
                       setDraft(draftFrom(item));
+                      setConfirmDelete(false);
                     }}
                   />
                 ))}
@@ -653,6 +740,7 @@ export default function Page() {
                     onEdit={() => {
                       setEdit(item);
                       setDraft(draftFrom(item));
+                      setConfirmDelete(false);
                     }}
                   />
                 ))}
@@ -701,6 +789,9 @@ export default function Page() {
             </button>
           </article>
           <pre className="empty whatsapp-preview">{estado.whatsapp}</pre>
+          <button className="copy" type="button" onClick={sendWhatsApp}>
+            WhatsApp
+          </button>
           <button className="pay" type="button" disabled={busy} onClick={() => setMesOpen(true)}>
             Abrir {formatCompetencia(nextCompetencia(estado.competencia))}
           </button>
@@ -708,22 +799,52 @@ export default function Page() {
       ) : null}
 
       {edit ? (
-        <div className="sheet" onClick={() => setEdit(null)}>
+        <div
+          className="sheet"
+          onClick={() => {
+            setEdit(null);
+            setConfirmDelete(false);
+          }}
+        >
           <div className="sheet-card" onClick={(e) => e.stopPropagation()}>
-            <h2>Atualizar cobrança</h2>
-            <CobrancaForm
-              draft={draft}
-              busy={busy}
-              submitLabel="Salvar alterações"
-              onChange={setDraft}
-              onSubmit={(event) => saveDraft(event, edit.id)}
-            />
-            <button className="danger" type="button" disabled={busy} onClick={() => removeLancamento(edit.id)}>
-              Excluir cobrança
-            </button>
-            <button className="ghost" type="button" onClick={() => setEdit(null)}>
-              Cancelar
-            </button>
+            {confirmDelete ? (
+              <>
+                <h2>Excluir cobrança?</h2>
+                <p className="note">
+                  {edit.nome} · {brl(edit.valorCentavos)}. Isso não dá para desfazer.
+                </p>
+                <button className="danger" type="button" disabled={busy} onClick={() => removeLancamento(edit.id)}>
+                  Excluir
+                </button>
+                <button className="ghost" type="button" onClick={() => setConfirmDelete(false)}>
+                  Voltar
+                </button>
+              </>
+            ) : (
+              <>
+                <h2>Atualizar cobrança</h2>
+                <CobrancaForm
+                  draft={draft}
+                  busy={busy}
+                  submitLabel="Salvar alterações"
+                  onChange={setDraft}
+                  onSubmit={(event) => saveDraft(event, edit.id)}
+                />
+                <button className="danger" type="button" disabled={busy} onClick={() => setConfirmDelete(true)}>
+                  Excluir cobrança
+                </button>
+                <button
+                  className="ghost"
+                  type="button"
+                  onClick={() => {
+                    setEdit(null);
+                    setConfirmDelete(false);
+                  }}
+                >
+                  Cancelar
+                </button>
+              </>
+            )}
           </div>
         </div>
       ) : null}
@@ -763,8 +884,7 @@ export default function Page() {
           <div className="sheet-card" onClick={(e) => e.stopPropagation()}>
             <h2>Abrir {formatCompetencia(nextCompetencia(estado.competencia))}?</h2>
             <p className="note">
-              Abre a mensalidade de cada cliente no mês novo. Quem não pagou fica também em atraso, com a data
-              antiga. Extras já pagos saem. A caixinha permanece.
+              Cria as mensalidades do mês novo. Quem não pagou fica em atraso. A caixinha não muda.
             </p>
             <button className="pay" type="button" disabled={busy} onClick={abrirProximoMes}>
               Abrir próximo mês
@@ -776,7 +896,16 @@ export default function Page() {
         </div>
       ) : null}
 
-      {toast ? <p className="toast">{toast}</p> : null}
+      {toast ? (
+        <p className="toast">
+          <span>{toast.text}</span>
+          {toast.undo && undo ? (
+            <button type="button" disabled={busy} onClick={() => setStatus(undo.id, undo.status, true)}>
+              Desfazer
+            </button>
+          ) : null}
+        </p>
+      ) : null}
       <p className="legal">{copyrightNotice()}</p>
     </div>
   );
@@ -885,7 +1014,7 @@ function CobrancaForm({
         <input
           value={draft.nota}
           onChange={(e) => onChange({ ...draft, nota: e.target.value })}
-          placeholder="MEI, regularização, avulso…"
+          placeholder="Opcional"
         />
       </label>
       <button className="pay" disabled={busy} type="submit">
