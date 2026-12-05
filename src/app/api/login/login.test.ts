@@ -68,7 +68,9 @@ describe("POST /api/login — valor-limite de tentativas", () => {
           method: "POST",
           headers: {
             "content-type": "application/json",
-            "x-real-ip": "203.0.113.10",
+            "x-vercel-forwarded-for": "203.0.113.10",
+            "x-real-ip": "198.51.100.1",
+            "x-forwarded-for": "198.51.100.8",
           },
           body: JSON.stringify({ code: "errado" }),
         }),
@@ -80,7 +82,9 @@ describe("POST /api/login — valor-limite de tentativas", () => {
         method: "POST",
         headers: {
           "content-type": "application/json",
-          "x-real-ip": "203.0.113.10",
+          "x-vercel-forwarded-for": "203.0.113.10",
+          "x-real-ip": "203.0.113.77",
+          "x-forwarded-for": "203.0.113.77",
         },
         body: JSON.stringify({ code: "errado" }),
       }),
@@ -89,11 +93,45 @@ describe("POST /api/login — valor-limite de tentativas", () => {
     const other = await POST(
       new Request("http://local/api/login", {
         method: "POST",
-        headers: { "content-type": "application/json", "x-real-ip": "203.0.113.99" },
+        headers: {
+          "content-type": "application/json",
+          "x-vercel-forwarded-for": "203.0.113.99",
+          "x-real-ip": "203.0.113.10",
+          "x-forwarded-for": "203.0.113.10",
+        },
         body: JSON.stringify({ code: "codigo-de-teste" }),
       }),
     );
     assert.equal(other.status, 200);
+  });
+
+  it("trocar x-real-ip não abre outro limite", async () => {
+    for (let i = 1; i <= 5; i += 1) {
+      const res = await POST(
+        new Request("http://local/api/login", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-real-ip": `198.51.100.${i}`,
+            "x-forwarded-for": `198.51.100.${i}`,
+          },
+          body: JSON.stringify({ code: "errado" }),
+        }),
+      );
+      assert.equal(res.status, i < 5 ? 401 : 429, `falha ${i}`);
+    }
+    const still = await POST(
+      new Request("http://local/api/login", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-real-ip": "198.51.100.99",
+          "x-forwarded-for": "198.51.100.99",
+        },
+        body: JSON.stringify({ code: "codigo-de-teste" }),
+      }),
+    );
+    assert.equal(still.status, 429);
   });
 });
 

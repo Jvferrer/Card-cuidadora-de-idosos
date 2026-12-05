@@ -10,15 +10,16 @@ type AttemptRow = {
   blocked_until: string | Date | null;
 };
 
-export function clientIp(request: Request): string {
-  const real = request.headers.get("x-real-ip")?.split(",")[0]?.trim() ?? "";
-  const hops = (request.headers.get("x-forwarded-for") ?? "")
-    .split(",")
-    .map((part) => part.trim())
-    .filter(Boolean);
-  const candidate = real || hops.at(-1) || "";
-  if (!/^[0-9a-fA-F:.]+$/.test(candidate) || candidate.length > 64) return "unknown";
+function platformIp(header: string | null): string {
+  const candidate = (header ?? "").split(",")[0]?.trim() ?? "";
+  if (!/^[0-9a-fA-F:.]+$/.test(candidate) || candidate.length > 64) return "";
   return candidate;
+}
+
+export function clientIp(request: Request): string {
+  // The host writes this header from the connection it accepted.
+  // x-real-ip and x-forwarded-for stay out: a visitor can set them and pick a new key.
+  return platformIp(request.headers.get("x-vercel-forwarded-for")) || "untrusted";
 }
 
 function retryAfter(until: number, now: number): number {
