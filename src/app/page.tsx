@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { BRAND, copyrightNotice } from "@/lib/brand";
+import { shareChargeSummary } from "@/lib/share";
 import {
   type Caixinha,
   type Grupo,
@@ -350,20 +351,15 @@ export default function Page() {
 
   async function sendWhatsApp() {
     if (!estado) return;
-    const text = estado.whatsapp;
-    const copy = navigator.clipboard
-      ? navigator.clipboard.writeText(text).then(() => true).catch(() => false)
-      : Promise.resolve(false);
-    if (typeof navigator.share === "function") {
-      try {
-        await navigator.share({ title: BRAND.name, text });
-        return;
-      } catch (error) {
-        if (error instanceof DOMException && error.name === "AbortError") return;
-      }
-    }
-    const copied = await copy;
-    setToast({ text: copied ? "Copiado. Cole no WhatsApp." : "Não foi possível copiar" });
+    const result = await shareChargeSummary(estado.whatsapp, BRAND.name, {
+      share: typeof navigator.share === "function" ? (data) => navigator.share(data) : undefined,
+      writeText: navigator.clipboard?.writeText.bind(navigator.clipboard),
+      open: (url) => {
+        window.location.assign(url);
+      },
+    });
+    if (result === "copied") setToast({ text: "Copiado. Cole no WhatsApp." });
+    if (result === "failed") setToast({ text: "Não foi possível copiar" });
   }
 
   const query = busca.trim().toLowerCase();
